@@ -5,9 +5,11 @@ import { useGameStore } from "@/store/gameStore";
 import { useSettings } from "@/store/settingsStore";
 import { FOG, PLOT, SUN_LIGHT } from "./environment";
 import { SkyDome } from "./Sky";
+import { useRenderProfile } from "./renderProfile";
 
 /** Cahaya global sunset, fog, environment untuk pantulan, dan partikel debu/kunang. */
 export function Atmosphere() {
+  const software = useRenderProfile() === "software";
   const shadows = useSettings((s) => s.graphics.shadows);
   const particles = useSettings((s) => s.graphics.particles);
   const reduced = useGameStore((s) => s.reducedMotion);
@@ -43,11 +45,13 @@ export function Atmosphere() {
       {/* Isi hangat dari arah kamera: fasad yang membelakangi matahari tetap terbaca. */}
       <directionalLight position={[PLOT.x + 26, 16, PLOT.z + 34]} target={target} color="#ffc39a" intensity={1.1} />
       {/* Pantulan lantai basah/kaca diambil dari langit sunset + panel cahaya. */}
-      <Environment resolution={128} frames={1} environmentIntensity={0.65}>
-        <SkyDome follow={false} />
-        <Lightformer form="rect" intensity={3} color="#ff8a3c" position={[0, 3, 10]} scale={[10, 0.6, 1]} />
-        <Lightformer form="rect" intensity={2.5} color="#9b5cff" position={[-8, 2, -4]} rotation={[0, Math.PI / 2, 0]} scale={[8, 0.5, 1]} />
-      </Environment>
+      {!software && (
+        <Environment resolution={128} frames={1} environmentIntensity={0.65}>
+          <SkyDome follow={false} />
+          <Lightformer form="rect" intensity={3} color="#ff8a3c" position={[0, 3, 10]} scale={[10, 0.6, 1]} />
+          <Lightformer form="rect" intensity={2.5} color="#9b5cff" position={[-8, 2, -4]} rotation={[0, Math.PI / 2, 0]} scale={[8, 0.5, 1]} />
+        </Environment>
+      )}
       {particles && !reduced && (
         <>
           <Sparkles count={70} scale={[30, 5, 22]} position={[PLOT.x, 2.5, PLOT.z + 3]} size={3.2} speed={0.25} opacity={0.85} color="#ffc27a" noise={1.2} />

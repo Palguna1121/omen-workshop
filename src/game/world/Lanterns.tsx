@@ -1,6 +1,6 @@
-import { useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { DoubleSide, MeshStandardMaterial, type PointLight } from "three";
+import { DoubleSide, MeshStandardMaterial, Object3D, type InstancedMesh, type PointLight } from "three";
 import { useGameStore } from "@/store/gameStore";
 import { useSettings } from "@/store/settingsStore";
 import type { Vec3 } from "../config";
@@ -168,33 +168,41 @@ export function StringLights({
       }),
     [from, to, sag, count],
   );
-  const wire = surface("#2a2026");
+  const wire = useRef<InstancedMesh>(null);
+  const bulbs = useRef<InstancedMesh>(null);
+  useLayoutEffect(() => {
+    if (!wire.current || !bulbs.current) return;
+    const segment = new Object3D();
+    const bulb = new Object3D();
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i];
+      bulb.position.set(p[0], p[1] - 0.07, p[2]);
+      bulb.updateMatrix();
+      bulbs.current.setMatrixAt(i, bulb.matrix);
+      if (i === count) break;
+      const q = points[i + 1];
+      const dx = q[0] - p[0];
+      const dy = q[1] - p[1];
+      const dz = q[2] - p[2];
+      segment.position.set(p[0] + dx / 2, p[1] + dy / 2, p[2] + dz / 2);
+      segment.rotation.set(0, Math.atan2(-dz, dx), Math.atan2(dy, Math.hypot(dx, dz)));
+      segment.scale.x = Math.hypot(dx, dy, dz);
+      segment.updateMatrix();
+      wire.current.setMatrixAt(i, segment.matrix);
+    }
+    for (const mesh of [wire.current, bulbs.current]) {
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
+  }, [points, count]);
   return (
     <group>
-      {points.slice(0, -1).map((p, i) => {
-        const q = points[i + 1];
-        const dx = q[0] - p[0];
-        const dy = q[1] - p[1];
-        const dz = q[2] - p[2];
-        const len = Math.hypot(dx, dy, dz);
-        const yaw = Math.atan2(-dz, dx);
-        const pitch = Math.atan2(dy, Math.hypot(dx, dz));
-        return (
-          <mesh
-            key={`w${i}`}
-            material={wire}
-            position={[(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2]}
-            rotation={[0, yaw, pitch]}
-          >
-            <boxGeometry args={[len, 0.015, 0.015]} />
-          </mesh>
-        );
-      })}
-      {points.map((p, i) => (
-        <mesh key={`b${i}`} position={[p[0], p[1] - 0.07, p[2]]} material={glow(color, 5)}>
-          <sphereGeometry args={[0.045, 6, 4]} />
-        </mesh>
-      ))}
+      <instancedMesh ref={wire} args={[undefined, undefined, count]} material={surface("#2a2026")}>
+        <boxGeometry args={[1, 0.015, 0.015]} />
+      </instancedMesh>
+      <instancedMesh ref={bulbs} args={[undefined, undefined, count + 1]} material={glow(color, 5)}>
+        <sphereGeometry args={[0.045, 6, 4]} />
+      </instancedMesh>
     </group>
   );
 }

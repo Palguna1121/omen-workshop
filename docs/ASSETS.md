@@ -1,14 +1,14 @@
 # Status aset
 
 - Model: seluruh 28 file dari `/home/nanaaa/Downloads/omen` disalin utuh ke `assets-src/omen/` (gitignored, tidak di-deploy; sebelum 17 Oktober 2026 berada di `public/models/omen/` dan masih ada di riwayat git lama), total 140.567.107 byte. Run/standing-relax diperbarui dari unduhan ulang. SHA-256 seluruh salinan cocok. Laporan: `model-inventory.json`, termasuk nama/durasi/channel setiap klip.
-- Runtime: `/models/omen-character.glb`, 3.530.500 byte, satu mesh/skin/tekstur embedded dan tujuh klip: `sit`, `defeat_03`, `jump`, `idle`, `walk`, `run`, `standing_relax`. Dibuat dengan `npm run prepare:character`; sumber dan checksum dicatat di `character-runtime.json`. Hanya data animasi tambahan yang digabungkan, tanpa menduplikasi mesh/tekstur atau mengubah GLB sumber.
+- Runtime: `/models/omen-character.glb`, 1.854.172 byte (sebelumnya 3.530.500), satu mesh/skin/tekstur embedded dan tujuh klip: `sit`, `defeat_03`, `jump`, `idle`, `walk`, `run`, `standing_relax`. Dibuat dengan `npm run prepare:character`; sumber dan checksum dicatat di `character-runtime.json`. Sumber tetap utuh: 27.534 vertex, 37.929 segitiga, 65 joint dan JPEG 2048² asli. Hanya channel yang tetap pada bind pose (toleransi 10⁻⁶) di seluruh klip yang dihapus, dari 195 menjadi 53 channel per klip. Posisi tetap float, normal/UV/bobot memakai 16 bit. Generator mendekode ulang GLB dan mengecek joint, jumlah vertex/indeks, durasi, keyframe bergerak serta checksum tekstur.
 - Aktif di web: idle asli 15,33 detik, walk 2,33 detik, run 1,25 detik, standing-relax 17,58 detik, dan hop pertama jump asli (0–0,417 dari sumber 2,21 detik). Jump hanya sekali, root translation dikunci, dan durasi playback diselaraskan ke physics. Root XZ walk/run/relax diselaraskan ke bind pose agar pergantian klip tidak menggeser model dari collider.
 - Shift + gerak memakai run asli 1×. Setelah diam 5 detik, idle berganti standing-relax; gerak atau jump membatalkannya. Panel/menu menghentikan animasi dan timer. Run dipercepat dari walk hanya sebagai cadangan bila model pengganti tidak menyediakan run.
 - `sit` dipakai saat Omen duduk di sofa dan kursi gaming; `defeat` tersedia sebagai aset tetapi belum dipakai. `chibi-defeat-2.glb` menyediakan `defeat_02`; bundle runtime menyediakan `defeat_03`.
 - Referensi visual dunia (16 Oktober 2026): lima gambar dari pemilik disimpan terkompresi di `docs/references/` (tidak ikut deploy): eksterior sunset, pendekatan garasi, interior portal, garasi dengan hotspot, ruang isometrik. Arah yang dipakai: gabungan eksterior ref 1–2, interior ref 3–4, ikon hotspot ref 4–5.
 - Environment: lihat bagian "Dunia" di bawah.
 - Model/video/master asli tetap disimpan tanpa optimasi atau modifikasi baru. Ukuran penyimpanan semua aset berbeda dari download awal, karena runtime hanya menggunakan bundle animasi.
-- Keterbatasan model: jubah auto-rig masih memiliki artefak pada beberapa pose. Sesuaikan skin weights/rig jubah di salinan kerja terpisah sebelum mengganti entry runtime.
+- Jubah: auto-rig sumber menarik kain ke lengan, membuat lipatan gelap di tengah punggung. Untuk SHA-256 sumber yang dikenali saja, `fitCape` mengalihkan bobot 2.963 vertex kain ke tulang punggung/pinggul secara bertahap; sisi jubah masih mengikuti lengan. Ini koreksi skinning, bukan simulasi kain atau jaminan bebas irisan pada setiap transisi.
 
 ## Dunia (sunset garage-lab)
 
@@ -34,10 +34,16 @@ npm run optimize:kit         # hanya langkah optimasi, bila kit-raw.glb sudah ad
 ```
 
 - `scripts/blender/build-world-kit.py`: 37 prop, setiap prop satu objek root bernama dengan origin di dasar-tengah, tinggi dalam meter, material Kenney diseragamkan ke palet `kit_*` (sunset). Bisa dijalankan headless (`flatpak run org.blender.Blender -b -P ...`) atau lewat Blender MCP.
-- `scripts/optimize-world-kit.mjs`: dedup, prune, weld, reorder, kuantisasi normal/UV, kompresi `EXT_meshopt_compression`. Posisi sengaja tetap float agar shader angin memakai tinggi dalam meter. Hasil `public/models/world/kit.glb`: 282.184 byte (dari 610.780 byte).
-- Runtime (`src/game/world/Kit.tsx`) memuat kit sekali, lalu setiap prop menjadi `InstancedMesh` per bagian mesh. Daun, bunga, dan batang pohon memakai salinan material dengan goyangan angin di vertex shader.
+- `scripts/optimize-world-kit.mjs`: dedup, prune, weld, reorder, kuantisasi normal/UV, kompresi `EXT_meshopt_compression`. Posisi sengaja tetap float agar shader angin memakai tinggi dalam meter. Palet warna dan metal/roughness berupa dua PNG embedded 64×2 selain colormap asli. Penggabungan hanya di dalam prop yang sama; daun tetap terpisah dari pot/batu. 37 prop, 15.719 vertex dan 15.118 segitiga tetap, dengan 76 → 46 primitive dan 19 → 4 material. Hasil `public/models/world/kit.glb`: 269.124 byte (sebelumnya 282.184, mentah 610.780).
+- Runtime (`src/game/world/Kit.tsx`) memuat kit sekali, lalu setiap prop menjadi `InstancedMesh` per bagian mesh. Daun, bunga, dan batang pohon memakai salinan material dengan goyangan angin di vertex shader. Untuk hutan jauh dan lampu desa tanpa shadow, matriks instance yang lolos frustum kamera dipadatkan sebelum upload. Batch pembuat bayangan tidak dipotong per instance supaya bayangan benda di luar layar tetap muncul.
+- Terrain memakai jarak 4 m di pusat, 6 m di tengah dan 12 m di kejauhan. Segitiga sepenuhnya di bawah laut opak tidak dikirim. Posisi pohon dan lampu jauh mengikuti bidang segitiga yang terlihat.
 - Decoder meshopt dibundel three-stdlib; tidak ada decoder/CDN yang diunduh saat runtime.
 
 ### Tekstur dan shader
 
-Semua tekstur (ubin basah, papan, genteng, batu, plester, karpet, spanduk, layar monitor, blueprint, poster, panel ukir, rotan, ikon hotspot) dibuat dari canvas di browser (`src/game/world/textures.ts`), tanpa file gambar. Langit, laut, dan portal adalah shader kustom.
+Semua tekstur (ubin basah, papan, genteng, batu, plester, karpet, spanduk, layar monitor, blueprint, poster, panel ukir, rotan, ikon hotspot) dibuat dari canvas di browser (`src/game/world/textures.ts`), tanpa file gambar. Dua poster dinding menampilkan Operasi Bayangan dan Turbo Tabrak, sementara blueprint menggambar garasi secara isometrik. Ikon hotspot diraster pada 192×225, bukan 256×300. Langit, laut, dan portal adalah shader kustom.
+
+### Referensi arena dan Pantai Bara
+
+- Enam gambar dari pemilik dipakai sebagai referensi visual lokal, bukan sebagai tekstur atau file yang ikut build. Properti 3D dibuat di kode; cuplikan peta di proyek aim trainer lokal hanya menjadi referensi bentuk halangan, bukan sumber model, tekstur, atau kode.
+- Portal Pantai Bara di halaman Workshop memakai satu geometri berwarna per vertex untuk rangka. Bukaan memakai lingkaran sederhana tanpa lampu dinamis atau shader portal batu yang lebih berat.

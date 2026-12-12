@@ -1,0 +1,102 @@
+.garage {
+  --side: min(50vw, clamp(335px, 38.6vw, 490px));
+  --gap: clamp(8px, 1.4vw, 18px);
+  position: absolute; inset: 0; z-index: 5; outline: none;
+  display: grid; grid-template-columns: var(--side) 1fr;
+  background: radial-gradient(ellipse at 80% 46%, transparent 17%, #190d273b 71%);
+}
+.viewer {
+  grid-column: 2; grid-row: 1; position: relative; min-height: 0;
+  display: flex; flex-direction: column; justify-content: space-between;
+  padding: var(--top) var(--right) var(--bottom) var(--edge);
+}
+.head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.head > span, .logo span {
+  color: #ffcf93; font: 800 11px var(--sans); letter-spacing: .17em; text-transform: uppercase;
+}
+.head > span i { padding: 0 5px; font-style: normal; color: #f2c6de80; }
+.drag { flex: 1; cursor: grab; touch-action: none; border-radius: 20px; }
+.drag:active { cursor: grabbing; }
+.drag:focus-visible { outline: 2px solid var(--mint); outline-offset: -5px; }
+.caption { display: flex; justify-content: center; gap: clamp(12px, 3.5vw, 42px); align-items: center; }
+.caption div { display: grid; gap: 6px; min-width: min(47%, 240px); text-align: center; }
+.caption strong { font: 600 clamp(26px, 3.6vw, 50px)/1 var(--display); letter-spacing: -.025em; }
+.caption span { color: #efcdde; font-size: 12px; }
+.garage .caption button {
+  font: 600 23px/1 var(--sans); border-radius: 50%; padding: 0; min-height: 46px; width: 46px;
+}
+.panel {
+  grid-column: 1; grid-row: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; touch-action: pan-y;
+  background: linear-gradient(160deg, #2e213d, #21182f 59%); border-right: var(--outline);
+  padding: max(20px, var(--top)) clamp(16px, 2.5vw, 38px) max(20px, var(--bottom)) max(20px, var(--left));
+}
+.inner { display: grid; gap: clamp(16px, 3.2vh, 34px); margin-block: auto; }
+.inner, .field, .field > div { min-width: 0; }
+.logo h2 { font: 600 clamp(44px, 5.2vw, 72px)/1 var(--display); letter-spacing: -.035em; margin-top: 5px; }
+.logo span { display: inline-flex; align-items: center; gap: 9px; }
+.logo span::before {
+  content: ""; display: block; width: 24px; height: 16px; transform: skewX(-12deg);
+  background: repeating-conic-gradient(currentColor 0 25%, transparent 25% 50%) 0 0/12px 12px;
+}
+.field { display: grid; gap: 9px; }
+.field h3 { display: flex; justify-content: space-between; font: 800 14px/1.28 var(--sans); }
+.field h3 span { color: #e4bdd6; font-size: 12px; }
+.field > div { display: grid; gap: clamp(5px, .65vw, 11px); align-items: stretch; }
+.models { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.paints { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.rims { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.garage .field button {
+  padding: 4px; border: 1px solid #e6d3f235; background: #41314e; border-radius: 12px;
+  min-width: 0; min-height: 44px; font-size: 13px;
+}
+.garage .field button[aria-pressed="true"] { border-color: var(--mint); box-shadow: inset 0 0 0 1px var(--mint); background: #285056; }
+.garage .field button[aria-pressed="true"]:hover { background: #365864; }
+.garage .models button { min-height: clamp(49px, 4.85vw, 66px); }
+.models svg { display: block; width: 100%; height: auto; }
+.garage .paints button { border-radius: 12px; }
+.paints i { width: 100%; height: 100%; min-height: 32px; display: block; border-radius: 8px; }
+.garage .apply {
+  border: 0; min-height: 54px; background: var(--mint); color: var(--plum);
+  font-size: 16px; gap: 19px; width: 100%;
+}
+.garage .apply:hover:not(:disabled) { background: #abffef; }
+@media (max-aspect-ratio: 11/10) {
+  .garage { grid-template-columns: 1fr; grid-template-rows: 1fr min(59%, clamp(279px, 40.6%, 368px)); }
+  .viewer { grid-area: 1 / 1; padding-bottom: 14px; }
+  .panel {
+    grid-area: 2 / 1; border-right: 0; border-top: var(--outline);
+    border-radius: 26px 26px 0 0; padding: 14px var(--right) max(10px, env(safe-area-inset-bottom)) var(--left);
+  }
+  .inner { width: min(100%, 486px); gap: 12px; margin-inline: auto; }
+  .logo { display: none; }
+  .field { gap: 5px; }
+  .field h3 { font-size: 13px; }
+  .garage .models button { min-height: 46px; height: 50px; }
+  .models svg { height: 100%; }
+  .garage .apply { min-height: 48px; }
+  .caption { gap: 14px; }
+  .caption div { width: min(58%, 265px); }
+  .caption span { font-size: 11px; }
+}
+@media (max-height: 730px) {
+  .inner { gap: 8px; }
+  .field { gap: 4px; }
+  .field h3 { font-size: 12px; }
+  .panel { padding-block: 9px max(9px, env(safe-area-inset-bottom)); }
+  .garage .models button { height: 44px; min-height: 42px; }
+  .garage .field button { min-height: 41px; }
+  .garage .apply { min-height: 44px; }
+  .garage .head button, .garage .caption button { min-height: 40px; }
+  .garage .caption button { width: 40px; }
+  .caption strong { font-size: 23px; }
+  .caption div { gap: 3px; }
+  .caption span { font-size: 10px; }
+  .viewer { padding-block: max(9px, env(safe-area-inset-top)) 9px; }
+}
+@media (max-height: 510px) {
+  .logo { display: none; }
+  .panel { padding-bottom: max(9px, env(safe-area-inset-bottom)); }
+  .caption { gap: 8px; }
+  .head > span { font-size: 9px; }
+}

@@ -1,5 +1,24 @@
 # Validasi MVP — 8 Oktober 2026
 
+## Pantai Bara, Operasi Bayangan, Turbo Tabrak — 12 Desember 2026
+
+- **Metode kelancaran:** build produksi lokal, viewport 1280×800 DPR 1, preset Ringan, jalan dari spawn ke garasi lalu belok kamera sambil bergerak dan kembali. Catat selang waktu antar frame yang menggambar (RAF, bukan durasi GPU murni). Tidak mengganti persistensi pengaturan pemain.
+- **Baseline jalan/putar:** Radeon 780M Vulkan p95 16,8 ms, draw median 214. Stress test SwiftShader p95 466,7 ms, draw median 232. Pada build perbaikan awal: Radeon p95 16,8 ms, draw median 205; SwiftShader p95 50,1 ms, draw median 188. Uji ulang preview final: SwiftShader median 33,3 ms, p95 50,1 ms, draw median 186, tanpa error halaman. SwiftShader adalah renderer CPU, bukan representasi FPS HP fisik. Tampilan jalur CPU lebih lembut; mode Standar/Tinggi tetap memakai material lengkap.
+- **Workshop:** material dan kehijauan terdekat dipertahankan, dedaunan/efek yang tidak terlihat tidak dikirim, serta minimap dan komposit HUD dibatasi pada Ringan. Doorway culling dan jalur Rapier tetap diuji terpisah.
+- **Arcade:** Spike fiksi dan tiga reaksi benturan; efek musik/SFX dirancang secara prosedural melalui Web Audio. Kart punya tangki NOS awal 5 detik melalui Shift/tombol sentuh dan Pulse terpisah.
+- **Verifikasi:** lint, build produksi dan 58 tes lulus. Chrome Vulkan desktop dan emulasi sentuh menuntaskan campfire → kedai → lempar/sentak/gulung → jual hasil → beli umpan → kembali ke Workshop, tanpa error JavaScript atau request gagal. Arcade juga diuji desktop dan sentuh. Belum diuji di HP fisik.
+- **Pantai:** dimuat dari Peta Workshop atau layar awal, dengan kanvas dan aset per zona. Tingkat kesulitan ikan dibedakan lewat zona tegangan bergerak, joran/umpan berbeda, dan koleksi lokal. Mata uang kerang murni dalam game; umpan Roti Laut gratis dan tidak habis.
+
+## Arcade Senja dan optimasi render — 12 Desember 2026
+
+- **Buka arena:** dari layar Masuk pilih Arcade Senja, atau buka ikon gamepad / tekan G saat bermain. Lintas Senja dan Bumper Senja memakai chunk terpisah. Kanvas dan physics workshop dibongkar saat masuk Arcade; posisi, kamera, dan kristal dipulihkan saat kembali.
+- **Render:** bounding box per kelompok dan sel instancing mengikuti frustum kamera. Garasi hanya mengirim geometri di sisi seberang yang bisa terlihat melalui pintu, dengan margin di ambang. Collider, lampu, dan kamera bayangan tidak ikut dimatikan.
+- **Aset:** 2 GLB runtime utama 3.812.684 → 2.123.296 byte, turun 44,3%. Rig Omen, tujuh klip, JPEG 2048², dan 37 model kit tetap dipakai. Bobot jubah runtime diperbaiki agar tidak menembus badan pada pose yang diuji; model sumber tidak diubah. Gambar dunia dirapikan lewat material bersama, detail tekstur prosedural, dan poster 3D Arcade.
+- **Metode:** bandingkan draw calls median melalui WebGL di Chrome Vulkan pada Radeon 780M. Desktop 1280×800 kualitas Standar; mode sentuh emulasi 390×844 kualitas Ringan. Ukur dari spawn dan setelah masuk garasi dengan input asli. FPS 60 pada perangkat ini dibatasi VSync dan bukan hasil uji Android/iOS fisik.
+- **Hasil Chrome:** 750 → 510 draw calls median dari spawn desktop; 624 → 444 saat masuk garasi. Pada viewport sentuh Ringan, spawn 443 → 239. Versi live dan preview keduanya mencapai batas 60 fps pada Radeon 780M di sampel tersebut. Angka ini mencakup pass WebGL, bukan sekadar jumlah objek.
+- **Interaksi browser:** W/joystick menuju garasi, G/ikon untuk buka Arcade, Runner mulai/kanan/jeda/lanjut, Kart mulai/gas/jeda/lanjut, balik ke posisi awal di dalam garasi. Kamera portrait diperlebar untuk menjaga pemain terbaca di lajur luar.
+- **Dependensi:** Next.js dan konfigurasi ESLint dinaikkan dari 16.4.0 ke patch 16.4.6 setelah peringatan keamanan. Aturan Turbopack khusus Tailwind dibatasi ke globals.css agar CSS Modules kedua arena dimuat dengan benar.
+
 ## Persiapan deploy — 17 Oktober 2026
 
 - `public/models/omen/` (135 MB: master 54 + 45 MB, video WhatsApp 8 MB, sumber animasi) dipindah ke `assets-src/omen/` (gitignored) dan dikeluarkan dari index git; riwayat lama tidak diubah sesuai keputusan pemilik. `npm run prepare:character` dari lokasi baru menghasilkan `omen-character.glb` dengan SHA-256 identik. `public/` kini 3,7 MB.
@@ -109,3 +128,11 @@ Pada pemeriksaan normal produksi tidak terdeteksi page error. Console memiliki d
 - Sit/defeat belum ditautkan ke aksi portfolio. Jump menggunakan excerpt satu hop, bukan seluruh rangkaian hop pada klip sumber.
 - Concept art/storyboard asli belum tersedia. Environment procedural masih placeholder, bukan environment final berdasarkan gambar yang sudah diimpor.
 - Isi portfolio masih draft dari konteks prototipe sebelumnya.
+
+## Revisi arena, garasi dan Pantai Bara — 12 Desember 2026
+
+- Lokasi uji: build produksi di localhost; situs publik tidak diperbarui.
+- Operasi Bayangan: WebGL menampilkan Spike silinder serta tumpukan peti hijau pada lajur yang diblokir. Menghindar, jeda, tabrakan dan Game Over lolos uji input browser.
+- Turbo Tabrak: pilihan empat bodi baru, warna dan velg membawa model 3D yang sama ke balapan serta tersimpan saat kembali ke arena. Uji desktop dan emulasi sentuh termasuk NOS sampai habis.
+- Pantai Bara: dari portal halaman, uji umpan → lempar → sentak → tarik → ikan terangkat → jual → beli umpan → pindah spot → kembali ke posisi Workshop. Mouse lock desktop bersifat opsional dan bisa dilepas. Alur sentuh 390 × 844 dipakai tanpa lock. Tidak memakai perangkat fisik.
+- Jalur berjalan/menoleh di Workshop pada Radeon 780M Vulkan, 1280 × 800, DPR 1, preset Ringan: p95 frame-time tetap 16,7 ms; median draw call 204 → 205. Hasil ini bukan benchmark ponsel.

@@ -68,37 +68,33 @@ export function pavingTexture() {
     const rows = 5;
     const rh = h / rows;
     for (let r = 0; r < rows; r++) {
-      let x = -rand() * 80;
-      while (x < w) {
-        const sw = 70 + rand() * 90;
-        const base = ["#9a8584", "#8c7676", "#a38f88", "#7f6d72"][
-          Math.floor(rand() * 4)
-        ];
-        g.fillStyle = shade(base, (rand() - 0.5) * 0.08);
-        roundRect(g, x + 3, r * rh + 3, sw - 6, rh - 6, 6);
-        g.fill();
-        g.fillStyle = "rgba(255,230,210,0.07)";
-        roundRect(g, x + 5, r * rh + 5, sw - 10, 6, 3);
-        g.fill();
-        for (let i = 0; i < 6; i++) {
-          g.fillStyle = `rgba(40,25,35,${0.05 + rand() * 0.06})`;
-          g.beginPath();
-          g.arc(
-            x + rand() * sw,
-            r * rh + rand() * rh,
-            3 + rand() * 9,
-            0,
-            Math.PI * 2,
-          );
+      const cols = r % 2 ? 5 : 4;
+      const sw = w / cols;
+      const y = r * rh;
+      for (let j = 0; j < cols; j++) {
+        const base = ["#9a8584", "#8c7676", "#a38f88", "#7f6d72"][Math.floor(rand() * 4)];
+        const color = shade(base, (rand() - 0.5) * 0.08);
+        const start = (j + (r % 2) * 0.5) * sw;
+        const grain = seeded(10 * r + j);
+        const spots = Array.from({ length: 9 }, () => [grain() * (sw - 20) + 10, grain() * (rh - 20) + 10, 1 + grain() * 5]);
+        // Sambungan kiri/kanan memakai keping dan bercak yang persis sama.
+        for (let x = start; x > -sw; x -= w) {
+          g.fillStyle = color;
+          roundRect(g, x + 3, y + 3, sw - 6, rh - 6, 7);
           g.fill();
-        }
-        // Wrap horizontal agar sambungan tekstur tidak terlihat.
-        if (x + sw > w) {
-          g.fillStyle = shade(base, 0);
-          roundRect(g, x + 3 - w, r * rh + 3, sw - 6, rh - 6, 6);
+          g.fillStyle = "rgba(255,230,210,0.10)";
+          roundRect(g, x + 6, y + 5, sw - 12, 5, 2);
           g.fill();
+          g.fillStyle = "rgba(34,20,37,0.13)";
+          roundRect(g, x + 7, y + rh - 10, sw - 14, 5, 2);
+          g.fill();
+          g.fillStyle = "rgba(40,25,35,0.08)";
+          for (const [dx, dy, radius] of spots) {
+            g.beginPath();
+            g.arc(x + dx, y + dy, radius, 0, Math.PI * 2);
+            g.fill();
+          }
         }
-        x += sw;
       }
     }
   });
@@ -127,7 +123,18 @@ export function plankTexture(tone: "warm" | "dark" = "warm") {
         g.bezierCurveTo(x + 6, h * 0.3, x - 6, h * 0.6, x + 2, h);
         g.stroke();
       }
-      const cut = rand() * h;
+      const cut = 22 + rand() * (h - 44);
+      for (const dx of [12, pw - 10]) {
+        for (const dy of [-8, 11]) {
+          const x = i * pw + dx;
+          g.fillStyle = "rgba(40,20,16,0.52)";
+          g.beginPath();
+          g.arc(x, cut + dy, 2.4, 0, Math.PI * 2);
+          g.fill();
+          g.fillStyle = "rgba(255,217,173,0.5)";
+          g.fillRect(x - 1, cut + dy - 1, 2, 1);
+        }
+      }
       g.fillStyle = "rgba(30,15,10,0.55)";
       g.fillRect(i * pw, cut, pw, 3);
       g.fillRect(i * pw, 0, 3, h);
@@ -258,6 +265,12 @@ export function rugTexture(
           g.fill();
         }
       }
+      drawEmblem(g, w / 2, h / 2, 53, base);
+      g.strokeStyle = light;
+      g.lineWidth = 2;
+      g.setLineDash([3, 5]);
+      g.strokeRect(32, 32, w - 64, h - 64);
+      g.setLineDash([]);
       const rand = seeded(9);
       for (let i = 0; i < 3000; i++) {
         g.fillStyle = `rgba(0,0,0,${rand() * 0.06})`;
@@ -278,23 +291,13 @@ export function drawEmblem(
 ) {
   g.save();
   g.translate(cx, cy);
-  g.strokeStyle = stroke;
-  g.lineWidth = s * 0.07;
-  g.lineJoin = "round";
-  g.beginPath();
-  g.moveTo(0, -s * 0.55);
-  g.lineTo(s * 0.48, 0);
-  g.lineTo(0, s * 0.55);
-  g.lineTo(-s * 0.48, 0);
-  g.closePath();
-  g.stroke();
-  g.beginPath();
-  g.moveTo(0, -s * 0.3);
-  g.lineTo(s * 0.24, s * 0.05);
-  g.lineTo(0, s * 0.3);
-  g.lineTo(-s * 0.24, s * 0.05);
-  g.closePath();
-  g.stroke();
+  g.scale(s / 100, s / 100);
+  g.strokeStyle = g.fillStyle = stroke;
+  g.lineWidth = 6;
+  g.lineJoin = g.lineCap = "round";
+  // Kerudung bersudut, lipatan simetris, tiga celah cahaya.
+  g.stroke(new Path2D("M0-49 29-34 44 5 30 33 0 49-30 33-44 5-29-34Z M-42 8-21-13 0-21 21-13 42 8"));
+  g.fill(new Path2D("M-21-3-12 1-10 22-18 14Z M-5-6 5-6 0 28Z M21-3 12 1 10 22 18 14Z"));
   g.restore();
 }
 
@@ -315,6 +318,11 @@ export function bannerTexture() {
       g.strokeStyle = "#c9a7ff";
       g.lineWidth = 5;
       g.strokeRect(16, 40, w - 32, h - 130);
+      g.lineWidth = 2;
+      g.strokeRect(25, 49, w - 50, h - 148);
+      g.fillStyle = "#83e7ff";
+      g.fill(new Path2D("M128 64l12 23-12 23-12-23Z M128 331l12 23-12 23-12-23Z"));
+      g.stroke(new Path2D("M50 86H96 M160 86H206 M50 355H96 M160 355H206"));
       drawEmblem(g, w / 2, h * 0.43, 150, "#efe2ff");
       g.fillStyle = "#6a33b4";
       g.beginPath();
@@ -413,72 +421,124 @@ export function blueprintTexture() {
         g.stroke();
       }
       g.strokeStyle = "#8fe3ff";
-      g.lineWidth = 3;
-      // Garis perjalanan: titik-titik milestone.
+      g.lineWidth = 2;
+      g.strokeRect(12, 12, w - 24, h - 24);
+      g.fillStyle = "#8fe3ff";
+      g.font = "bold 22px monospace";
+      g.fillText("WORKSHOP  /  SENJA", 30, 49);
+      g.font = "14px monospace";
+      g.fillText("OMEN   01", 401, 49);
+      // Garasi isometrik dan jalur kristal di atas kisi gambar kerja.
+      g.lineJoin = "round";
+      g.fillStyle = "#253768";
+      const garage = new Path2D("M108 151 245 96 376 151 376 211 244 265 108 211Z");
+      g.fill(garage);
+      g.stroke(garage);
+      g.fillStyle = "#47387c";
+      const roof = new Path2D("M88 152 245 86 396 151 245 216Z");
+      g.fill(roof);
+      g.stroke(roof);
+      g.stroke(new Path2D("M245 216V265 M126 219V178L223 218V255 M282 247V217L309 206V236 M354 207V188L331 197V216Z"));
+      g.strokeStyle = "#ceb6ff";
+      g.stroke(new Path2D("M112 152 245 96 372 151 245 205Z M180 123 309 177 M178 177 310 123"));
+      g.fillStyle = "#ffba62";
+      g.fill(new Path2D("M132 185 217 220V227L132 192Z M132 197 217 232V239L132 204Z"));
+      g.setLineDash([7, 5]);
       g.beginPath();
-      const points = [
-        [50, 250],
-        [140, 180],
-        [230, 210],
-        [320, 120],
-        [410, 150],
-        [470, 60],
-      ];
+      const points = [[48, 226], [48, 144], [232, 66], [464, 144], [464, 225], [298, 288]];
       points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
       g.stroke();
+      g.setLineDash([]);
       for (const [x, y] of points) {
-        g.fillStyle = "#ffb35c";
-        g.beginPath();
-        g.arc(x, y, 9, 0, Math.PI * 2);
-        g.fill();
+        g.fill(new Path2D(`M${x} ${y - 10}l7 10-7 10-7-10Z`));
       }
-      drawEmblem(g, 110, 80, 80, "#c9b1ff");
+      drawEmblem(g, 58, 266, 45, "#c9b1ff");
       g.fillStyle = "#8fe3ff";
-      for (let i = 0; i < 4; i++) g.fillRect(300, 230 + i * 16, 160 - i * 25, 5);
+      for (let i = 0; i < 3; i++) g.fillRect(97, 266 + i * 10, 84 - i * 18, 4);
     },
     false,
   );
 }
 
-/** Poster film/game bergaya. */
+/** Sablon dua warna untuk seri poster Arcade Senja di dinding garasi. */
 export function posterTexture(variant: 0 | 1 = 0) {
   return make(
     `poster-${variant}`,
     256,
     360,
     (g, w, h) => {
-      const grad = g.createLinearGradient(0, 0, 0, h);
-      if (variant === 0) {
-        grad.addColorStop(0, "#2b1458");
-        grad.addColorStop(0.6, "#b0347a");
-        grad.addColorStop(1, "#ff9150");
-      } else {
-        grad.addColorStop(0, "#0e2a3a");
-        grad.addColorStop(1, "#2c7a8a");
-      }
-      g.fillStyle = grad;
+      const run = variant === 0;
+      const ink = "#201534";
+      const paper = "#fff2d1";
+      const accent = run ? "#ffba62" : "#85f7e1";
+      const body = run ? "#fe654f" : "#229eab";
+      const paint = (d: string, color: string) => {
+        g.fillStyle = color;
+        g.fill(new Path2D(d));
+      };
+      const sky = g.createLinearGradient(0, 0, 0, 225);
+      sky.addColorStop(0, run ? "#311943" : "#132747");
+      sky.addColorStop(0.65, run ? "#cc426f" : "#28809b");
+      sky.addColorStop(1, accent);
+      g.fillStyle = sky;
       g.fillRect(0, 0, w, h);
-      g.fillStyle = variant === 0 ? "#ffd27a" : "#9ff3ff";
+      g.fillStyle = accent;
       g.beginPath();
-      g.arc(w / 2, h * 0.62, 50, 0, Math.PI * 2);
+      g.arc(162, 175, 65, 0, 2 * Math.PI);
       g.fill();
-      g.fillStyle = "#170c24";
-      g.beginPath();
-      g.moveTo(w * 0.5, h * 0.3);
-      g.lineTo(w * 0.78, h * 0.85);
-      g.lineTo(w * 0.22, h * 0.85);
-      g.fill();
-      g.fillStyle = "#5fe9ff";
-      g.fillRect(w * 0.44, h * 0.55, 6, 22);
-      g.fillRect(w * 0.49, h * 0.55, 6, 22);
-      g.fillRect(w * 0.54, h * 0.55, 6, 22);
-      g.fillStyle = "#fff";
-      g.font = "bold 30px sans-serif";
+      g.fillStyle = sky;
+      for (let i = 0; i < 5; i++) g.fillRect(94, 175 + 10 * i, 134, i + 2);
+      paint("M0 190 40 143 91 200 127 170 161 199 211 145 256 183V240H0Z", run ? "#80365e" : "#355778");
+      paint("M0 208 55 179 120 212 168 188 199 197 256 174V360H0Z", ink);
+      g.fillStyle = paper;
+      g.font = "italic 900 47px sans-serif";
       g.textAlign = "center";
-      g.fillText(variant === 0 ? "OMEN" : "SHADOW", w / 2, 50);
-      g.strokeStyle = "#f6e6c8";
-      g.lineWidth = 10;
-      g.strokeRect(0, 0, w, h);
+      g.fillText(run ? "OPERASI" : "TURBO", w / 2, 60, 212);
+      g.fillStyle = accent;
+      g.font = "bold 25px sans-serif";
+      g.fillText(run ? "BAYANGAN" : "TABRAK", w / 2, 92, 142);
+      g.fillRect(25, 80, 30, 3);
+      g.fillRect(201, 80, 30, 3);
+      if (run) {
+        // Arah diagonal dan kapsul Spike mengikuti lintasan lari.
+        paint("M0 302 120 210H165L256 309V320H0Z", "#683458");
+        paint("M0 295 118 210 123 210 0 311Z M250 320 162 210 169 210 256 303Z", body);
+        paint("M25 318 132 210 135 210 56 318Z M174 318 151 210 155 210 201 318Z", accent);
+        for (const [x, y, s] of [[63, 271, 1.18], [114, 231, 0.78], [174, 199, 0.54]]) {
+          g.save();
+          g.translate(x, y);
+          g.scale(s, s);
+          paint("M-18 16-13-15 0-27 13-15 18 16 10 22H-10Z", "#23283b");
+          paint("M0-21 8-12 0 14-8-12Z", "#7ef8f8");
+          paint("M-16 15-9 9-8 20ZM16 15 9 9 8 20Z", paper);
+          g.restore();
+        }
+        drawEmblem(g, 76, 158, 55, paper);
+      } else {
+        // Lampu, ban dan bumper dibaca dari sudut rendah.
+        paint("M0 250Q105 188 256 236V305L0 324Z", "#463768");
+        paint("M0 295Q97 223 256 259V265Q97 229 0 314Z", paper);
+        g.save();
+        g.translate(130, 235);
+        g.rotate(-0.11);
+        paint("M-99 0-78-32-34-37-20-76 25-76 42-37 77-29 99 0 90 47-91 47Z", ink);
+        drawEmblem(g, 2, -50, 44, accent);
+        paint("M-91 1-48-22H47L91 1 81 29-82 29Z", body);
+        paint("M-91 1-47-22H48L91 1Z M-94 37H94V44H-94Z", accent);
+        paint("M-82 6-40 9-34 21-69 17Z M82 6 40 9 34 21 69 17Z", paper);
+        paint("M-25 12H25L20 24H-20Z", ink);
+        g.restore();
+        g.fillStyle = accent;
+        for (let i = 0; i < 24; i++) g.fillRect(8 + i * 10, 296 + (i % 2) * 10, 10, 10);
+      }
+      g.fillStyle = ink;
+      g.fillRect(0, 318, w, h - 318);
+      g.fillStyle = paper;
+      g.font = "bold 14px monospace";
+      g.fillText(`OMEN  /  ARCADE    0${variant + 1}`, w / 2, 341);
+      g.strokeStyle = paper;
+      g.lineWidth = 7;
+      g.strokeRect(4, 4, w - 8, h - 8);
     },
     false,
   );
@@ -519,12 +579,13 @@ export function carvedTexture() {
 export function hotspotTexture(path: string, color: string) {
   return make(
     `hotspot-${path}-${color}`,
-    256,
-    300,
-    (g, w) => {
-      g.clearRect(0, 0, w, 300);
+    192,
+    225,
+    (g) => {
+      const w = 256;
+      g.scale(0.75, 0.75);
       g.shadowColor = color;
-      g.shadowBlur = 24;
+      g.shadowBlur = 18;
       g.fillStyle = "rgba(20,14,36,0.88)";
       roundRect(g, 24, 24, w - 48, w - 48, 44);
       g.fill();

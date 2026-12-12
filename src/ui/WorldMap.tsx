@@ -5,6 +5,7 @@ import { runtime } from "@/game/runtime";
 import { BOUNDS, GARAGE, HOUSE } from "@/game/world/layout";
 import { iconPaths } from "./Icon";
 import { Dialog } from "./Dialog";
+import { TravelButton } from "./TravelButton";
 
 // Jendela peta (koordinat dunia): plot + sedikit tepi. Utara = -z (atas).
 const VIEW = { minX: BOUNDS.minX - 2, maxX: BOUNDS.maxX + 2, minZ: BOUNDS.minZ - 1.5, maxZ: BOUNDS.maxZ + 2 };
@@ -68,7 +69,7 @@ function label(p: Painter, text: string, x: number, z: number, size = 11, color 
   p.ctx.fillText(text, p.px(x), p.pz(z));
 }
 
-/** Lapisan statis: tanah, bangunan, pohon, label area. */
+/** Lapisan statis: tanah, bangunan, pohon, label area dan ikon benda. */
 function drawBase(p: Painter, labels: boolean) {
   const { ctx } = p;
   ctx.fillStyle = "#1a1126";
@@ -125,6 +126,19 @@ function drawBase(p: Painter, labels: boolean) {
     label(p, "Taman", -19.2, -2.5, 11);
     label(p, "← Laut", BOUNDS.minX + 1.6, BOUNDS.minZ - 0.8, 10, "#c9a7ff");
   }
+  for (const spot of spots) {
+    if (spot.id === "roof") continue;
+    if (labels) {
+      icon(p, spot.icon, spot.position[0], spot.position[2], 13, spot.color);
+      if (spot.id === "beachGate") label(p, "Portal Pantai Bara", spot.position[0], spot.position[2] - 1.05, 10, spot.color);
+    }
+    else {
+      ctx.fillStyle = spot.color;
+      ctx.beginPath();
+      ctx.arc(p.px(spot.position[0]), p.pz(spot.position[2]), 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 }
 
 function icon(p: Painter, name: keyof typeof iconPaths, x: number, z: number, size: number, color: string) {
@@ -147,19 +161,9 @@ function icon(p: Painter, name: keyof typeof iconPaths, x: number, z: number, si
   ctx.restore();
 }
 
-/** Lapisan dinamis: benda, kristal yang ditemukan, posisi & arah pemain. */
-function drawDynamic(p: Painter, large: boolean, found: string[], time: number) {
+/** Lapisan dinamis: kristal yang ditemukan, posisi & arah pemain. */
+function drawDynamic(p: Painter, large: boolean, found: string[]) {
   const { ctx } = p;
-  for (const spot of spots) {
-    if (spot.id === "roof") continue;
-    if (large) icon(p, spot.icon, spot.position[0], spot.position[2], 13, spot.color);
-    else {
-      ctx.fillStyle = spot.color;
-      ctx.beginPath();
-      ctx.arc(p.px(spot.position[0]), p.pz(spot.position[2]), 2.6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
   for (const c of crystals) {
     if (!found.includes(c.id)) continue;
     const x = p.px(c.position[0]);
@@ -188,10 +192,9 @@ function drawDynamic(p: Painter, large: boolean, found: string[], time: number) 
   ctx.moveTo(x, y);
   ctx.arc(x, y, large ? 70 : 34, look - 0.55, look + 0.55);
   ctx.fill();
-  const pulse = 1 + Math.sin(time * 4) * 0.15;
   ctx.fillStyle = "#ffb35c44";
   ctx.beginPath();
-  ctx.arc(x, y, (large ? 13 : 8) * pulse, 0, Math.PI * 2);
+  ctx.arc(x, y, large ? 13 : 8, 0, Math.PI * 2);
   ctx.fill();
   const h = runtime.heading;
   const fx = Math.sin(h);
@@ -210,7 +213,7 @@ function drawDynamic(p: Painter, large: boolean, found: string[], time: number) 
   ctx.stroke();
 }
 
-/** Kanvas peta yang menggambar ulang ~20 fps dari runtime (tanpa rerender React). */
+/** Gambar ulang peta yang terlihat hanya jika penanda benar-benar berpindah. */
 function MapCanvas({ width, large, className }: { width: number; large: boolean; className?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -228,18 +231,41 @@ function MapCanvas({ width, large, className }: { width: number; large: boolean;
     drawBase(painter(baseCtx, width), large);
     const ctx = el.getContext("2d")!;
     let frame = 0;
-    let last = 0;
-    const loop = (time: number) => {
-      frame = requestAnimationFrame(loop);
-      if (time - last < 50) return;
-      last = time;
+    let visible = false;
+    let previous: { x: number; z: number; yaw: number; heading: number; found: string[] } | undefined;
+    const projection = painter(ctx, width);
+    const stop = () => window.clearInterval(frame);
+    const refresh = () => {
+      const { x, z } = runtime.player;
+      const { yaw, heading } = runtime;
+      const { found } = useGameStore.getState();
+      if (previous && found === previous.found &&
+          Math.abs(x - previous.x) < .035 && Math.abs(z - previous.z) < .035 &&
+          Math.abs(yaw - previous.yaw) < .012 && Math.abs(heading - previous.heading) < .025) return;
+      previous = { x, z, yaw, heading, found };
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(base, 0, 0);
       ctx.scale(dpr, dpr);
-      drawDynamic(painter(ctx, width), large, useGameStore.getState().found, time / 1000);
+      drawDynamic(projection, large, found);
     };
-    frame = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(frame);
+    const updateVisibility = () => {
+      stop();
+      if (visible && !document.hidden) {
+        refresh();
+        frame = window.setInterval(refresh, 80);
+      }
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting && entry.intersectionRect.width > 0 && entry.intersectionRect.height > 0;
+      updateVisibility();
+    });
+    observer.observe(el);
+    document.addEventListener("visibilitychange", updateVisibility);
+    return () => {
+      stop();
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", updateVisibility);
+    };
   }, [width, large]);
   return (
     <canvas
@@ -271,7 +297,8 @@ export function MapOverlay() {
   if (!open) return null;
   const width = Math.min(700, (typeof window === "undefined" ? 700 : window.innerWidth) - 80);
   return (
-    <Dialog title="Peta workshop" subtitle="Tab untuk menutup" onClose={() => useGameStore.getState().toggleMap(false)} wide>
+    <Dialog title="Peta workshop" subtitle="Tujuan perjalanan" onClose={() => useGameStore.getState().toggleMap(false)} wide>
+      <TravelButton destination="beach" map />
       <div className="map-layout">
         <MapCanvas width={width} large className="map-canvas" />
         <ul className="map-legend">

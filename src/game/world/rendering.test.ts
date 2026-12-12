@@ -1,0 +1,173 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  Box3, BoxGeometry, Frustum, Group, Matrix4, Mesh, MeshBasicMaterial,
+  MeshLambertMaterial, MeshStandardMaterial, OrthographicCamera, PerspectiveCamera,
+  Scene, Texture, Vector3,
+} from "three";
+import { defaults, presets } from "@/store/settingsStore";
+import { attachGarageView, GarageView } from "./garageView";
+import { GARAGE } from "./layout";
+import { buildStaticBatches } from "./StaticBatch";
+import { applyMaterialBudget } from "./budgetMaterials";
+import { renderDpr, renderProfile, softwareRenderer } from "./renderProfile";
+
+function lookFrom(eye: number[], target: number[], aspect = 1.6) {
+  const camera = new PerspectiveCamera(56, aspect, 0.1, 1200);
+  camera.position.fromArray(eye);
+  camera.lookAt(new Vector3().fromArray(target));
+  camera.updateMatrixWorld();
+  const view = new GarageView();
+  view.update(camera);
+  const frustum = new Frustum().setFromProjectionMatrix(
+    new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+  );
+  return { camera, view, frustum };
+}
+
+function prop(x: number, y: number, z: number) {
+  const mesh = new Mesh(new BoxGeometry(0.12, 0.12, 0.12));
+  mesh.position.set(x, y, z);
+  mesh.updateMatrixWorld();
+  return mesh;
+}
+
+test("garasi membuang latar di balik dinding, tanpa memotong kamera bayangan", () => {
+  const { view, frustum } = lookFrom([0, 2.5, 2.6], [0, 1.5, -1]);
+  const tree = prop(0, 2, -11);
+  assert.ok(frustum.intersectsObject(tree));
+  assert.equal(view.allows("outdoor", tree, frustum), false);
+  assert.ok(view.allows("indoor", prop(0, 1, -3), frustum));
+  const sun = new OrthographicCamera(-26, 26, 22, -22, 5, 110);
+  assert.ok(view.allows("outdoor", tree, new Frustum().setFromProjectionMatrix(sun.projectionMatrix)));
+  view.update(null); // cubemap atau kamera sekunder
+  assert.ok(view.allows("outdoor", tree, frustum));
+});
+
+test("atap, belakang dan sisi luar tidak melihat isi garasi menembus dinding", () => {
+  const desk = prop(-3.3, 1.5, -4.3);
+  for (const eye of [[0, 6, 1], [0, 2, -8], [8, 1.9, 3], [-8, 2, 0]]) {
+    const { view, frustum } = lookFrom(eye, desk.position.toArray());
+    assert.ok(frustum.intersectsObject(desk));
+    assert.equal(view.allows("indoor", desk, frustum), false);
+    assert.ok(view.allows("outdoor", prop(7, 1, 3), frustum));
+  }
+});
+
+test("sudut pintu menyaring objek di balik pilar, bukan benda yang tampak di ambang", () => {
+  const { view, frustum } = lookFrom([0, 2, 13], [0, 2, 0]);
+  const hidden = prop(5.6, 2, 4.6);
+  assert.ok(frustum.intersectsObject(hidden));
+  assert.equal(view.allows("indoor", hidden, frustum), false);
+  assert.ok(view.allows("indoor", prop(5.6, 2, -4), frustum));
+  for (const z of [4.8, 5, 5.2]) {
+    const transition = lookFrom([0, 2, z], [0, 1, -2]);
+    assert.ok(transition.view.allows("indoor", hidden, transition.frustum));
+    assert.ok(transition.view.allows("outdoor", prop(0, 1, 8), transition.frustum));
+  }
+});
+
+test("objek pada sinar melewati tepi bukaan tetap tampak dari dua arah dan rasio layar", () => {
+  for (const aspect of [0.45, 1.6, 2.35]) {
+    for (const eye of [[0, 2, 12.95], [8, 3, 14], [-3, 2.4, -2]]) {
+      for (const x of [-GARAGE.doorHalf, 0, GARAGE.doorHalf]) {
+        for (const y of [0.1, 1.8, GARAGE.doorTop]) {
+          const door = [x, y, GARAGE.maxZ];
+          const { view, frustum } = lookFrom(eye, door, aspect);
+          const p = new Vector3().fromArray(eye).lerp(new Vector3().fromArray(door), 1.05);
+          const zone = eye[2] > GARAGE.maxZ ? "indoor" : "outdoor";
+          assert.ok(view.allows(zone, prop(p.x, p.y, p.z), frustum));
+        }
+      }
+    }
+  }
+});
+
+test("batch statis tetap terindeks, bentuk dan bayangan asli terjaga", () => {
+  const source = new Group();
+  const wood = new MeshStandardMaterial();
+  const a = new Mesh(new BoxGeometry(1, 2, 3), wood);
+  const b = new Mesh(new BoxGeometry(1, 1, 1).toNonIndexed(), wood);
+  const lamp = new Mesh(new BoxGeometry(), new MeshBasicMaterial({ toneMapped: false }));
+  const shelf = new Group();
+  shelf.position.set(3, 2, -5);
+  shelf.rotation.y = 0.4;
+  a.position.x = 0.8;
+  b.position.x = -0.8;
+  shelf.add(a, b);
+  source.add(shelf, lamp);
+  const [batch, emitter] = buildStaticBatches(source, true, true);
+  assert.equal(batch.geometry.index?.count, 72);
+  assert.equal(batch.geometry.attributes.position.count, 24 + 36);
+  assert.equal(b.geometry.index, null); // Data sumber tidak diubah.
+  const expected = new Box3().setFromObject(shelf);
+  assert.ok(expected.min.distanceTo(batch.geometry.boundingBox!.min) < 1e-5);
+  assert.ok(expected.max.distanceTo(batch.geometry.boundingBox!.max) < 1e-5);
+  assert.ok(batch.castShadow && batch.receiveShadow);
+  assert.ok(!emitter.castShadow && !emitter.receiveShadow);
+});
+
+test("box kelompok panjang di luar layar lebih ketat daripada bola pembungkus", () => {
+  const source = new Group();
+  const beam = new Mesh(new BoxGeometry(40, 0.1, 0.1));
+  beam.position.set(0, 10, -3);
+  source.add(beam);
+  const [batch] = buildStaticBatches(source, false, false);
+  const { frustum } = lookFrom([0, 0, 0], [0, 0, -1]);
+  assert.ok(frustum.intersectsObject(batch));
+  assert.equal(batch.intersectsFrustum(frustum), false);
+});
+
+test("Ringan mengenali renderer CPU tanpa menimpa pilihan kualitas yang lebih tinggi", () => {
+  assert.ok(softwareRenderer("ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))"));
+  assert.ok(softwareRenderer("llvmpipe (LLVM 20.1.2, 256 bits)"));
+  assert.equal(softwareRenderer("AMD Radeon 780M (RADV PHOENIX)"), false);
+  assert.equal(softwareRenderer(""), false);
+  const low = { ...defaults.graphics, ...presets.low, preset: "low" as const };
+  assert.equal(renderProfile(low, false), "light");
+  assert.equal(renderProfile(low, true), "software");
+  assert.equal(renderProfile({ ...low, preset: "custom", resolution: 0.6 }, true), "software");
+  assert.equal(renderProfile({ ...low, preset: "custom", shadows: true }, true), "full");
+  assert.equal(renderProfile(defaults.graphics, true), "full");
+  assert.equal(renderDpr("light", 1.5, 0.75), 1);
+  assert.equal(renderDpr("software", 1, 0.75), 0.55);
+  assert.equal(renderDpr("full", 2, 1), 1.5);
+});
+
+test("pergantian profil menjaga tekstur, neon, dan mengembalikan bahan asli", () => {
+  const room = new Group();
+  const original = new MeshStandardMaterial({ map: new Texture(), roughness: 0.8 });
+  const metal = new MeshStandardMaterial({ metalness: 0.8 });
+  const neon = new MeshBasicMaterial({ toneMapped: false });
+  const wall = new Mesh(new BoxGeometry(), original);
+  const trim = new Mesh(new BoxGeometry(), metal);
+  const bulb = new Mesh(new BoxGeometry(), neon);
+  room.add(wall, trim, bulb);
+  const restore = applyMaterialBudget(room, "light");
+  assert.ok(wall.material instanceof MeshLambertMaterial);
+  assert.equal(wall.material.map, original.map);
+  assert.equal(trim.material, metal);
+  assert.equal(bulb.material, neon);
+  restore?.();
+  assert.equal(wall.material, original);
+  const reset = applyMaterialBudget(room, "software");
+  assert.ok(wall.material instanceof MeshBasicMaterial);
+  assert.ok(trim.material instanceof MeshBasicMaterial);
+  assert.equal(bulb.material, neon);
+  reset?.();
+  assert.equal(wall.material, original);
+  assert.equal(trim.material, metal);
+});
+
+test("keluar Ringan tidak memasang lagi pemadat instance yang sudah dilepas", () => {
+  const scene = new Scene();
+  const outdoor = new Group();
+  const bush = prop(5, 1, 1);
+  outdoor.add(bush);
+  const native = bush.intersectsFrustum;
+  bush.intersectsFrustum = () => false; // Pemadat instance milik Kit.
+  const detach = attachGarageView(scene, new PerspectiveCamera(), new Group(), outdoor);
+  bush.intersectsFrustum = native; // Cleanup layout anak lebih dulu.
+  detach();
+  assert.equal(bush.intersectsFrustum, native);
+});

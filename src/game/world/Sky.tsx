@@ -3,6 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import { BackSide, Color, Mesh, ShaderMaterial } from "three";
 import { useGameStore } from "@/store/gameStore";
 import { SUN_VISUAL, sky } from "./environment";
+import { useRenderProfile, type RenderProfile } from "./renderProfile";
 
 export const noiseGLSL = /* glsl */ `
 float hash12(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
@@ -21,11 +22,13 @@ float fbm(vec2 p){
 // Uniform waktu dibagi semua material langit; dimutasi di useFrame (level modul).
 const skyTime = { value: 0 };
 
-export function createSkyMaterial() {
+export function createSkyMaterial(profile: RenderProfile = "full") {
   return new ShaderMaterial({
     side: BackSide,
     depthWrite: false,
-    depthTest: false,
+    // p.xyww menempatkan langit di far plane. Uji kedalaman setelah objek
+    // padat supaya piksel tertutup dinding tidak perlu menghitung awan.
+    depthTest: true,
     fog: false,
     uniforms: {
       uTime: skyTime,
@@ -49,7 +52,7 @@ export function createSkyMaterial() {
       uniform float uTime;
       uniform vec3 uSun, uZenith, uUpper, uHorizon, uHorizonSun, uSunColor, uCloudLit, uCloudDark;
       varying vec3 vDir;
-      ${noiseGLSL}
+      ${noiseGLSL.replace("i < 5", profile === "software" ? "i < 1" : profile === "light" ? "i < 3" : "i < 5")}
       void main() {
         vec3 d = normalize(vDir);
         float h = d.y;
@@ -85,13 +88,14 @@ export function createSkyMaterial() {
 /** Kubah langit sunset yang mengikuti kamera. */
 export function SkyDome({ follow = true }: { follow?: boolean }) {
   const mesh = useRef<Mesh>(null);
-  const material = useMemo(() => createSkyMaterial(), []);
+  const profile = useRenderProfile();
+  const material = useMemo(() => createSkyMaterial(profile), [profile]);
   useFrame(({ camera, clock }) => {
     if (follow && !useGameStore.getState().reducedMotion) skyTime.value = clock.elapsedTime;
     if (follow && mesh.current) mesh.current.position.copy(camera.position);
   });
   return (
-    <mesh ref={mesh} material={material} renderOrder={-10} frustumCulled={false}>
+    <mesh ref={mesh} material={material} renderOrder={10} frustumCulled={false}>
       <sphereGeometry args={[500, 48, 24]} />
     </mesh>
   );

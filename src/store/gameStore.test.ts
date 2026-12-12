@@ -13,6 +13,7 @@ describe("Siklus dunia", () => {
       menuOpen: false,
       introStep: 0,
       found: [],
+      foundHydrated: false,
       knocks: 0,
       peekAt: 0,
       toggles: { pc: false, workbench: false, radio: false },
@@ -44,6 +45,13 @@ describe("Siklus dunia", () => {
     state().resetCrystals();
     assert.deepEqual(state().found, []);
     assert.equal(state().crystalRound, round + 1);
+  });
+  test("mount ulang dari Arcade menjaga kristal meskipun storage tidak tersedia", () => {
+    const state = useGameStore.getState;
+    state().hydrateFound();
+    state().collect(crystals[0].id);
+    state().hydrateFound();
+    assert.deepEqual(state().found, [crystals[0].id]);
   });
   test("toggle radio/PC dan ketukan kedua memunculkan sosok di jendela", () => {
     const state = useGameStore.getState;

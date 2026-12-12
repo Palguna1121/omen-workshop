@@ -2,23 +2,28 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import {
   BufferAttribute,
+  BufferGeometry,
   CircleGeometry,
   Color,
   DodecahedronGeometry,
-  Group,
+  DoubleSide,
+  DynamicDrawUsage,
   InstancedMesh,
   Matrix4,
   MeshStandardMaterial,
   PlaneGeometry,
   ShaderMaterial,
+  Sphere,
   SphereGeometry,
+  Vector3,
 } from "three";
 import { useGameStore } from "@/store/gameStore";
-import { useSettings } from "@/store/settingsStore";
+import { useRenderProfile } from "./renderProfile";
 import { FOG, PLOT, SEA_LEVEL, SUN_VISUAL, sky } from "./environment";
-import { KitInstances, type KitItem, type KitName } from "./Kit";
+import { cullStaticInstances, KitInstances, type KitItem, type KitName } from "./Kit";
 import { glow, palette, surface } from "./palette";
 import { noiseGLSL } from "./Sky";
+import { StaticBatch } from "./StaticBatch";
 
 function hash(x: number, y: number) {
   const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
@@ -73,37 +78,86 @@ export function terrainHeight(x: number, z: number) {
   return -0.35 + (target + 0.35) * t + (n - 0.5) * 6 * t;
 }
 
+// Mesh rapat di sekitar plot, lalu 6 m dan 12 m jauh di kabut. Semua
+// bidang memakai sumbu yang sama: tak ada retakan di batas resolusi.
+const positive = [
+  ...Array.from({ length: 20 }, (_, i) => 4 * (i + 1)),
+  ...Array.from({ length: 16 }, (_, i) => 80 + 6 * (i + 1)),
+  ...Array.from({ length: 17 }, (_, i) => 176 + 12 * (i + 1)),
+];
+const sparse = positive.filter((distance, i) =>
+  distance <= 32 || (distance <= 80 ? i % 3 === 1 : i % 4 === 0) || i === positive.length - 1,
+);
+
+function makeLandscape(software: boolean) {
+  const distances = software ? sparse : positive;
+  const axis = [...distances.map(x => -x).reverse(), 0, ...distances];
+  const width = axis.length;
+  const g = new PlaneGeometry(760, 760, width - 1, width - 1);
+  g.deleteAttribute("uv");
+  const pos = g.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const grass = new Color("#2c4a31");
+  const grassLight = new Color("#4f6f37");
+  const rock = new Color("#5b4552");
+  const sand = new Color("#c8916e");
+  const c = new Color();
+  for (let i = 0; i < pos.count; i++) {
+    const x = axis[i % width];
+    const z = axis[Math.floor(i / width)];
+    const y = terrainHeight(x, z);
+    pos.setXYZ(i, x, y, z);
+    const slope = Math.abs(terrainHeight(x + 1.5, z) - y) + Math.abs(terrainHeight(x, z + 1.5) - y);
+    c.copy(grass).lerp(grassLight, noise(x * 0.08, z * 0.08) * 0.7);
+    if (slope > 2.2) c.lerp(rock, Math.min((slope - 2.2) / 2, 1));
+    if (y < SEA_LEVEL + 2.5) c.lerp(sand, Math.min((SEA_LEVEL + 2.5 - y) / 2.5, 1));
+    c.toArray(colors, i * 3);
+  }
+  g.setAttribute("color", new BufferAttribute(colors, 3));
+  g.computeVertexNormals();
+  // Permukaan laut opak; hanya sisakan segitiga yang menyentuh pantai/daratan.
+  const index = g.index!.array;
+  const land: number[] = [];
+  for (let i = 0; i < index.length; i += 3) {
+    const a = index[i], b = index[i + 1], d = index[i + 2];
+    if (Math.max(pos.getY(a), pos.getY(b), pos.getY(d)) >= SEA_LEVEL) land.push(a, b, d);
+  }
+  g.setIndex(land);
+
+  // Ikuti dua segitiga tiap sel PlaneGeometry, bukan tinggi noise ideal.
+  // Pohon dan lampu jauh tetap menapak walau resolusi grid berubah.
+  function heightAt(x: number, z: number) {
+    const ix = axis.findIndex(t => t >= x) - 1;
+    const iz = axis.findIndex(t => t >= z) - 1;
+    if (ix < 0 || iz < 0) return terrainHeight(x, z);
+    const u = (x - axis[ix]) / (axis[ix + 1] - axis[ix]);
+    const v = (z - axis[iz]) / (axis[iz + 1] - axis[iz]);
+    const a = iz * width + ix;
+    const b = pos.getY(a + width), d = pos.getY(a + 1);
+    return u + v <= 1
+      ? (1 - u - v) * pos.getY(a) + v * b + u * d
+      : (u + v - 1) * pos.getY(a + width + 1) + (1 - u) * b + (1 - v) * d;
+  }
+  return { geometry: g, heightAt };
+}
+
+type HeightAt = (x: number, z: number) => number;
+
 function Terrain() {
-  const geometry = useMemo(() => {
-    const g = new PlaneGeometry(760, 760, 190, 190);
-    g.rotateX(-Math.PI / 2);
-    const pos = g.attributes.position;
-    const colors = new Float32Array(pos.count * 3);
-    const grass = new Color("#2c4a31");
-    const grassLight = new Color("#4f6f37");
-    const rock = new Color("#5b4552");
-    const sand = new Color("#c8916e");
-    const c = new Color();
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const z = pos.getZ(i);
-      const y = terrainHeight(x, z);
-      pos.setY(i, y);
-      const slope = Math.abs(terrainHeight(x + 1.5, z) - y) + Math.abs(terrainHeight(x, z + 1.5) - y);
-      c.copy(grass).lerp(grassLight, noise(x * 0.08, z * 0.08) * 0.7);
-      if (slope > 2.2) c.lerp(rock, Math.min((slope - 2.2) / 2, 1));
-      if (y < SEA_LEVEL + 2.5) c.lerp(sand, Math.min((SEA_LEVEL + 2.5 - y) / 2.5, 1));
-      c.toArray(colors, i * 3);
-    }
-    g.setAttribute("color", new BufferAttribute(colors, 3));
-    g.computeVertexNormals();
-    return g;
-  }, []);
+  const software = useRenderProfile() === "software";
+  const { geometry, heightAt } = useMemo(() => makeLandscape(software), [software]);
   const material = useMemo(
     () => new MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
     [],
   );
-  return <mesh geometry={geometry} material={material} position={[0, -0.02, 0]} receiveShadow />;
+  return (
+    <>
+      {/* Gambar latar setelah bangunan agar early-Z menolak piksel tertutup. */}
+      <mesh geometry={geometry} material={material} renderOrder={2} position={[0, -0.02, 0]} receiveShadow />
+      <Jungle heightAt={heightAt} />
+      <TownLights heightAt={heightAt} />
+    </>
+  );
 }
 
 const seaTime = { value: 0 };
@@ -170,10 +224,11 @@ function Sea() {
     g.rotateX(-Math.PI / 2);
     return g;
   }, []);
-  return <mesh geometry={geometry} material={material} position={[0, SEA_LEVEL, 0]} />;
+  return <mesh geometry={geometry} material={material} renderOrder={5} position={[0, SEA_LEVEL, 0]} />;
 }
 
 function scatter(
+  heightAt: HeightAt,
   count: number,
   seed: number,
   accept: (x: number, z: number, h: number) => boolean,
@@ -188,7 +243,7 @@ function scatter(
     const x = PLOT.x + Math.cos(a) * r;
     const z = PLOT.z + Math.sin(a) * r;
     const h = terrainHeight(x, z);
-    if (accept(x, z, h)) points.push([x, h, z]);
+    if (accept(x, z, h)) points.push([x, heightAt(x, z), z]);
   }
   return points;
 }
@@ -196,10 +251,11 @@ function scatter(
 const jungleKinds: KitName[] = ["palm_tall", "tree_round", "palm_bend", "tree_oak", "palm_tall", "tree_round"];
 
 /** Hutan tropis jauh dari pohon kit; tanpa bayangan, satu draw call per jenis bagian. */
-function Jungle() {
-  const sparse = useSettings((s) => s.graphics.preset === "low");
+function Jungle({ heightAt }: { heightAt: HeightAt }) {
+  const profile = useRenderProfile();
   const groups = useMemo(() => {
     const points = scatter(
+      heightAt,
       520,
       3,
       (x, z, h) => {
@@ -216,15 +272,19 @@ function Jungle() {
       list.push({ position: [x, y - 0.3, z], rotation: hash(i, 2) * 6.28, scale: 1.2 + hash(i, 9) * 0.9 });
       result.set(kind, list);
     });
-    return [...result];
-  }, []);
+    const stride = profile === "software" ? 6 : profile === "light" ? 2 : 1;
+    return [...result].map(([name, items]) => [
+      name, stride > 1 ? items.filter((_, i) => i % stride === 0) : items,
+    ] as const);
+  }, [heightAt, profile]);
   return (
     <>
       {groups.map(([name, items]) => (
         <KitInstances
           key={name}
           name={name}
-          items={sparse ? items.filter((_, i) => i % 2 === 0) : items}
+          items={items}
+          cullInstances
           castShadow={false}
           receiveShadow={false}
         />
@@ -234,11 +294,12 @@ function Jungle() {
 }
 
 /** Lampu desa di lembah: memberi rasa ada kehidupan di kejauhan. */
-function TownLights() {
+function TownLights({ heightAt }: { heightAt: HeightAt }) {
   const ref = useRef<InstancedMesh>(null);
   const points = useMemo(
     () =>
       scatter(
+        heightAt,
         220,
         11,
         (x, z, h) => {
@@ -249,9 +310,13 @@ function TownLights() {
         },
         [30, 220],
       ),
-    [],
+    [heightAt],
   );
-  const geometry = useMemo(() => new SphereGeometry(0.35, 6, 4), []);
+  const profile = useRenderProfile();
+  const geometry = useMemo(
+    () => profile === "software" ? new SphereGeometry(0.35, 4, 2) : new SphereGeometry(0.35, 6, 4),
+    [profile],
+  );
   useLayoutEffect(() => {
     const mesh = ref.current;
     if (!mesh) return;
@@ -262,10 +327,13 @@ function TownLights() {
       mesh.setMatrixAt(i, m);
     });
     mesh.instanceMatrix.needsUpdate = true;
-  }, [points]);
+    mesh.computeBoundingSphere();
+    return cullStaticInstances(mesh);
+  }, [points, geometry]);
   return (
     <instancedMesh
       ref={ref}
+      renderOrder={3}
       args={[geometry, glow(palette.amber, 6), points.length]}
     />
   );
@@ -308,70 +376,72 @@ function Islands() {
         </group>
       ))}
       <group position={[-215, SEA_LEVEL + 13, -60]}>
-        {[0, 1, 2, 3].map((tier) => (
-          <group key={tier} position={[0, 2 + tier * 3.2, 0]}>
-            <mesh material={wall} position={[0, 0.9, 0]}>
-              <boxGeometry args={[5.5 - tier, 2, 5.5 - tier]} />
-            </mesh>
-            <mesh material={roof} position={[0, 2.2, 0]} rotation={[0, Math.PI / 4, 0]}>
-              <coneGeometry args={[(7.4 - tier * 1.2) * 0.75, 1.6, 4]} />
-            </mesh>
-            <mesh material={glow(palette.amber, 5)} position={[0, 0.9, (5.5 - tier) / 2 + 0.02]}>
-              <planeGeometry args={[1.2, 1]} />
-            </mesh>
-          </group>
-        ))}
-        <mesh material={roof} position={[0, 16, 0]}>
-          <coneGeometry args={[0.4, 4, 6]} />
-        </mesh>
+        <StaticBatch castShadow={false} receiveShadow={false}>
+          {[0, 1, 2, 3].map((tier) => (
+            <group key={tier} position={[0, 2 + tier * 3.2, 0]}>
+              <mesh material={wall} position={[0, 0.9, 0]}>
+                <boxGeometry args={[5.5 - tier, 2, 5.5 - tier]} />
+              </mesh>
+              <mesh material={roof} position={[0, 2.2, 0]} rotation={[0, Math.PI / 4, 0]}>
+                <coneGeometry args={[(7.4 - tier * 1.2) * 0.75, 1.6, 4]} />
+              </mesh>
+              <mesh material={glow(palette.amber, 5)} position={[0, 0.9, (5.5 - tier) / 2 + 0.02]}>
+                <planeGeometry args={[1.2, 1]} />
+              </mesh>
+            </group>
+          ))}
+          <mesh material={roof} position={[0, 16, 0]}>
+            <coneGeometry args={[0.4, 4, 6]} />
+          </mesh>
+        </StaticBatch>
       </group>
     </group>
   );
 }
 
-/** Burung kecil yang terbang memutar jauh di langit. */
+/** Satu siluet kawanan. Ujung sayap menyusul siku saat burung mengepak. */
+const flock = Array.from({ length: 7 }, (_, i) => ({
+  radius: 60 + hash(i, 2) * 50,
+  height: 22 + hash(i, 5) * 14,
+  speed: 0.05 + hash(i, 7) * 0.04,
+  phase: hash(i, 9) * Math.PI * 2,
+}));
+
+function positionBirds(g: BufferGeometry, t: number) {
+  const p = g.attributes.position;
+  for (let i = 0; i < flock.length; i++) {
+    const b = flock[i];
+    const a = b.phase + t * b.speed;
+    const c = Math.cos(a), s = Math.sin(a);
+    const x = -70 + c * b.radius, z = -60 + s * b.radius;
+    const y = b.height + Math.sin(t * 0.5 + i) * 2;
+    const flap = t * (7 + i * 0.35) + i * 2;
+    const elbow = y + 0.12 + Math.sin(flap) * 0.32;
+    const tip = y + Math.sin(flap - 0.45) * 0.78;
+    const k = 6 * i;
+    p.setXYZ(k, x - 1.6 * c + 0.27 * s, tip, z - 1.6 * s - 0.27 * c);
+    p.setXYZ(k + 1, x - 0.73 * c - 0.25 * s, elbow, z - 0.73 * s + 0.25 * c);
+    p.setXYZ(k + 2, x - 0.4 * s, y, z + 0.4 * c);
+    p.setXYZ(k + 3, x + 0.46 * s, y, z - 0.46 * c);
+    p.setXYZ(k + 4, x + 0.73 * c - 0.25 * s, elbow, z + 0.73 * s + 0.25 * c);
+    p.setXYZ(k + 5, x + 1.6 * c + 0.27 * s, tip, z + 1.6 * s - 0.27 * c);
+  }
+  p.needsUpdate = true;
+}
+
 function Birds() {
-  const group = useRef<Group>(null);
-  const flock = useMemo(
-    () =>
-      Array.from({ length: 7 }, (_, i) => ({
-        radius: 60 + hash(i, 2) * 50,
-        height: 22 + hash(i, 5) * 14,
-        speed: 0.05 + hash(i, 7) * 0.04,
-        phase: hash(i, 9) * Math.PI * 2,
-      })),
-    [],
-  );
-  const material = surface({ color: "#2a1c34", roughness: 1, side: 2 });
+  const geometry = useMemo(() => {
+    const g = new BufferGeometry();
+    g.setAttribute("position", new BufferAttribute(new Float32Array(flock.length * 18), 3).setUsage(DynamicDrawUsage));
+    g.setIndex(flock.flatMap((_, i) => [0, 1, 3, 1, 2, 3, 2, 4, 3, 3, 4, 5].map(k => 6 * i + k)));
+    g.boundingSphere = new Sphere(new Vector3(-70, 29, -60), 114);
+    positionBirds(g, 0); // tetap di angkasa bila reduced-motion aktif sejak awal
+    return g;
+  }, []);
   useFrame(({ clock }) => {
-    const g = group.current;
-    if (!g || useGameStore.getState().reducedMotion) return;
-    const t = clock.elapsedTime;
-    g.children.forEach((bird, i) => {
-      const b = flock[i];
-      const a = b.phase + t * b.speed;
-      bird.position.set(-70 + Math.cos(a) * b.radius, b.height + Math.sin(t * 0.5 + i) * 2, -60 + Math.sin(a) * b.radius);
-      bird.rotation.y = -a;
-      const flap = Math.sin(t * 9 + i * 2) * 0.55;
-      bird.children[0].rotation.z = flap;
-      bird.children[1].rotation.z = -flap;
-    });
+    if (!useGameStore.getState().reducedMotion) positionBirds(geometry, clock.elapsedTime);
   });
-  return (
-    <group ref={group}>
-      {flock.map((_, i) => (
-        <group key={i}>
-          {[-1, 1].map((side) => (
-            <group key={side}>
-              <mesh material={material} position={[side * 0.8, 0, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-                <planeGeometry args={[1.6, 0.4]} />
-              </mesh>
-            </group>
-          ))}
-        </group>
-      ))}
-    </group>
-  );
+  return <mesh geometry={geometry} material={glow("#2a1c34", 1, DoubleSide)} />;
 }
 
 export function Scenery() {
@@ -379,8 +449,6 @@ export function Scenery() {
     <group>
       <Terrain />
       <Sea />
-      <Jungle />
-      <TownLights />
       <Islands />
       <Birds />
     </group>

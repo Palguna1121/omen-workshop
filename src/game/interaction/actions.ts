@@ -63,6 +63,9 @@ export function interact(id: SpotId | null) {
       state.flash();
       sfx("teleport");
       break;
+    case "travel":
+      runtime.travelToBeach?.();
+      break;
     case "knock": {
       const count = state.knock();
       sfx("knock");

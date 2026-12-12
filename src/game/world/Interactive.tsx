@@ -94,18 +94,18 @@ function WorkbenchFX() {
     }
     const mesh = sparks.current;
     if (!mesh) return;
+    mesh.visible = on && !reduced;
+    if (!mesh.visible) return;
     particles.forEach((s, i) => {
-      if (on && !reduced) {
-        s.life -= dt * 1.6;
-        if (s.life <= 0) {
-          s.life = 0.5 + Math.random() * 0.5;
-          s.p.set(0, 0, 0);
-          s.v.set((Math.random() - 0.5) * 1.6, 1 + Math.random() * 1.4, (Math.random() - 0.2) * 1.2);
-        }
-        s.v.y -= 6 * dt;
-        s.p.addScaledVector(s.v, dt);
+      s.life -= dt * 1.6;
+      if (s.life <= 0) {
+        s.life = 0.5 + Math.random() * 0.5;
+        s.p.set(0, 0, 0);
+        s.v.set((Math.random() - 0.5) * 1.6, 1 + Math.random() * 1.4, (Math.random() - 0.2) * 1.2);
       }
-      const scale = on && !reduced ? Math.max(s.life, 0) * 0.9 : 0;
+      s.v.y -= 6 * dt;
+      s.p.addScaledVector(s.v, dt);
+      const scale = Math.max(s.life, 0) * 0.9;
       m.makeScale(scale, scale, scale).setPosition(s.p);
       mesh.setMatrixAt(i, m);
     });
@@ -165,6 +165,7 @@ function RadioFX() {
     if (!g) return;
     const reduced = useGameStore.getState().reducedMotion;
     g.visible = on;
+    if (!on) return;
     g.children.forEach((child, i) => {
       const k = reduced ? 0.5 : (clock.elapsedTime * 0.4 + i / 3) % 1;
       child.position.set(Math.sin(k * 5 + i * 2) * 0.18, k * 0.9, Math.cos(k * 3 + i) * 0.05);
@@ -199,8 +200,10 @@ function BikeFX() {
   );
   const base = useMemo(() => new Vector3(2.75, 0.08, 3.3), []);
   useFrame(({ clock, camera }) => {
-    const since = (now() - useGameStore.getState().bikeRevAt) / 1000;
-    const active = since >= 0 && since < 2.3;
+    const { bikeRevAt } = useGameStore.getState();
+    const since = (now() - bikeRevAt) / 1000;
+    const active = bikeRevAt > 0 && since >= 0 && since < 2.3;
+    if (!active && !smoke.current?.visible && !light.current?.intensity) return;
     const reduced = useGameStore.getState().reducedMotion;
     const power = active ? Math.min(1, since * 4) * (since > 1.8 ? (2.3 - since) / 0.5 : 1) : 0;
     if (bike.current) {
@@ -215,12 +218,14 @@ function BikeFX() {
     }
     const g = smoke.current;
     if (!g) return;
+    g.visible = active && !reduced;
+    if (!g.visible) return;
     g.children.forEach((child, i) => {
       const k = (clock.elapsedTime * 1.2 + i / 5) % 1;
       child.position.set(Math.sin(i * 2) * 0.05 * k, 0.05 + k * 0.5, k * 0.6);
       child.scale.setScalar(0.08 + k * 0.3);
       child.quaternion.copy(camera.quaternion);
-      puffs[i].opacity = active && !reduced ? Math.sin(k * Math.PI) * 0.35 * power : 0;
+      puffs[i].opacity = Math.sin(k * Math.PI) * 0.35 * power;
     });
   });
   return (
@@ -232,7 +237,7 @@ function BikeFX() {
           <planeGeometry args={[1.4, 2.6]} />
           <meshBasicMaterial map={puffTexture()} color={new Color(0.2, 2.2, 2.6)} transparent opacity={0} depthWrite={false} toneMapped={false} />
         </mesh>
-        <group ref={smoke} position={[0.14, 0.4, 0.78]}>
+        <group ref={smoke} position={[0.14, 0.4, 0.78]} visible={false}>
           {puffs.map((material, i) => (
             <mesh key={i} material={material}>
               <planeGeometry args={[1, 1]} />
@@ -298,6 +303,8 @@ function Fireworks() {
     const g = mesh.current;
     if (!g || !celebrateAt) return;
     const since = (now() - celebrateAt) / 1000;
+    g.visible = since < 18;
+    if (!g.visible) return;
     const dt = Math.min(delta, 0.05);
     if (since < 16 && clock.elapsedTime > fireworkClock.next) {
       fireworkClock.next = clock.elapsedTime + 0.5 + Math.random() * 0.6;
@@ -313,18 +320,20 @@ function Fireworks() {
         if (++spawned >= 70) break;
       }
     }
-    fireworkSparks.forEach((s, i) => {
-      if (s.life > 0) {
-        s.life -= dt;
-        s.v.multiplyScalar(0.985);
-        s.v.y -= 3 * dt;
-        s.p.addScaledVector(s.v, dt);
-      }
+    let live = 0;
+    for (const s of fireworkSparks) {
+      if (s.life <= 0) continue;
+      s.life -= dt;
+      s.v.multiplyScalar(0.985);
+      s.v.y -= 3 * dt;
+      s.p.addScaledVector(s.v, dt);
       const scale = Math.max(s.life, 0) * 0.25;
       scratch.makeScale(scale, scale, scale).setPosition(s.p);
-      g.setMatrixAt(i, scratch);
-      g.setColorAt(i, s.color);
-    });
+      g.setMatrixAt(live, scratch);
+      g.setColorAt(live++, s.color);
+    }
+    g.count = live;
+    if (!live) return;
     g.instanceMatrix.needsUpdate = true;
     if (g.instanceColor) g.instanceColor.needsUpdate = true;
   });
@@ -337,6 +346,7 @@ function Fireworks() {
 }
 
 export function Interactive() {
+  const celebrated = useGameStore((s) => s.celebrateAt > 0);
   return (
     <>
       <DeskScreens />
@@ -344,7 +354,7 @@ export function Interactive() {
       <RadioFX />
       <BikeFX />
       <DoorPeek />
-      <Fireworks />
+      {celebrated && <Fireworks />}
     </>
   );
 }

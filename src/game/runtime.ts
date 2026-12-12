@@ -12,6 +12,8 @@ export const runtime = {
   heading: Math.PI,
   grounded: true,
   jumpRequested: false,
+  /** Sambungan portal fisik ke pengelola scene React; dipasang hanya saat Workshop aktif. */
+  travelToBeach: null as (() => void) | null,
   mobile: { x: 0, y: 0 },
   /** Pose duduk aktif: model dipindah ke kursi, capsule tetap di tempat. */
   pose: null as { position: Vec3; rotationY: number } | null,

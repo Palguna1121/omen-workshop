@@ -40,9 +40,34 @@ npm run start
 
 Kontrol dan physics berhenti saat pengaturan/peta terbuka; kursor yang terkunci otomatis dilepas. Esc yang dipakai browser untuk melepas kursor tidak sekaligus membuka pengaturan. Chrome tidak menghitung Alt tunggal sebagai gestur pengguna, jadi bila Alt gagal mengunci, layar memberi petunjuk memakai M; Alt juga dicegah membuka menu bar Firefox. Blur/tab tersembunyi membersihkan input. Reduced motion melewati intro dan membekukan animasi dunia (awan, laut, angin, portal, burung, kipas, uap). Kamera ditarik maju bila terhalang dinding/plafon (raycast Rapier); layar portrait memakai FOV lebih lebar.
 
+### Arcade Senja
+
+Buka **Arcade Senja** dari layar masuk, atau ikon gamepad / tombol **G** saat menjelajahi workshop. Setelah keluar dari arena, tombol **Kembali ke Workshop** melanjutkan posisi dan progres sebelumnya. Arena hanya diunduh saat dipilih dan memakai satu canvas aktif, sehingga render dan physics workshop tidak berjalan di belakang minigame.
+
+| Arena | Tujuan | Kontrol |
+| --- | --- | --- |
+| Operasi Bayangan | Evakuasi Spike yang tercecer di jalur tiga lajur. Jaga perisai dan hindari rintangan. | Panah/WASD, Space untuk lompat, bawah/S untuk merunduk; swipe atau tombol layar sentuh. |
+| Turbo Tabrak | Balap tiga putaran melawan Omen. Gunakan cadangan NOS yang terbatas dan ambil Pulse untuk mendorong kart lawan. | Panah/WASD untuk menyetir, Shift untuk NOS, Space untuk Pulse; tombol layar sentuh. |
+
+Di **Turbo Tabrak → Garasi**, pilih bodi, warna, dan velg. Putar model di ruang pamer 3D, lalu pilih **Pakai mobil**. Pilihan tersimpan di browser dan ikut masuk balapan; kontrol dan cadangan NOS sama untuk semua bodi.
+
+### Pantai Bara
+
+Dari halaman Workshop, tengok kanan dari titik awal: dekati portal kayu bercahaya toska lalu tekan **E** atau ketuk **Ke Pantai Bara**. Pantai Bara juga bisa dibuka dari layar awal atau **Peta workshop** (Tab/ikon peta). Zona pantai dimuat terpisah dan bisa dikunjungi ulang tanpa kehilangan posisi di workshop. Di sana ada api unggun, kios joran dan umpan, serta tiga spot: **Dermaga Bara**, **Teluk Bulan**, dan **Karang Timur**. Omen memasang umpan lalu melempar senar. Sentak saat ikan menyambar, lalu tahan/lepas tarikan agar tetap di zona tegangan. Arus dan peluang ikan beda per spot; kesulitan juga mengikuti spesies dan perlengkapan. Di desktop, tekan **M** atau ikon gembok untuk mengunci pandangan; **Esc** melepasnya. Di layar sentuh, gunakan tombol pada layar.
+
+| Kelangkaan | Warna |
+| --- | --- |
+| Common | Hijau |
+| Rare | Biru |
+| Epic | Ungu |
+| Super | Emas |
+| Legendary | Merah |
+
+Musik dan efek arena dibuat secara prosedural dengan Web Audio. Tidak ada unduhan musik eksternal atau sampel dari game lain.
+
 ### Antarmuka
 
-Tidak ada header: semua kontrol berupa widget mengambang. Kiri atas menampilkan area tempat Omen berada (Halaman, Garasi, Teras rumah, Teras atap, Taman tebing, Kebun palem, Lorong belakang, Pohon lentera) dan, bila diaktifkan, chip FPS. Kanan atas berisi ikon suara, peta, kunci kursor (disembunyikan di layar sentuh), pengaturan, counter kristal, dan minimap (desktop).
+Tidak ada header: semua kontrol berupa widget mengambang. Kiri atas menampilkan area tempat Omen berada (Halaman, Garasi, Teras rumah, Teras atap, Taman tebing, Kebun palem, Lorong belakang, Pohon lentera) dan, bila diaktifkan, chip FPS. Kanan atas berisi ikon Arcade Senja, suara, peta, kunci kursor (disembunyikan di layar sentuh), pengaturan, counter kristal, dan minimap (desktop).
 
 Peta digambar dengan canvas 2D dari konstanta layout yang sama dengan dunia (`src/ui/WorldMap.tsx`): denah rumah/garasi, halaman, pohon, ikon benda, kristal yang sudah ditemukan, panah arah Omen, dan kerucut pandang kamera. Peta besar menambah label area dan legenda.
 
@@ -65,7 +90,7 @@ Semua rute statis (`/`, 404, gambar Open Graph/Twitter), tanpa API key atau data
 
 - **Vercel (disarankan):** impor repo, build default `npm run build`. URL gambar share otomatis memakai domain produksi.
 - **Host lain (Node):** set `SITE_URL` saat build (mis. `SITE_URL=https://workshop-omen.contoh npm run build`), lalu `npm run start`. Tanpa `SITE_URL`, URL gambar share jatuh ke `localhost`.
-- **Ukuran:** `public/` 3,7 MB (karakter 3,4 MB + kit 0,28 MB). Bundle JS game ~1,4 MB gzip (Three.js + Rapier). Model di-*preload* lewat `<link rel="preload">` sehingga diunduh bersamaan dengan JS.
+- **Aset 3D awal:** karakter 1.854.172 byte dan kit 269.124 byte (dari 3.812.684 menjadi 2.123.296 byte gabungan). Bundle JS workshop memuat Three.js + Rapier; kode kedua arena dimuat terpisah. Model di-*preload* lewat `<link rel="preload">` sehingga diunduh bersamaan dengan JS.
 - **Aset mentah** (master, video, sumber animasi; 135 MB) ada di `assets-src/omen/`, di-gitignore dan tidak ikut deploy. Riwayat git lama masih memuatnya; bersihkan dengan `git filter-repo` sebelum push bila repo akan publik.
 - **Metadata share:** `src/app/opengraph-image.jpg` dan `twitter-image.jpg` (1200 × 630, screenshot hero) beserta teks alt.
 
@@ -92,7 +117,7 @@ Seluruh isi `/home/nanaaa/Downloads/omen` disalin ke `assets-src/omen/` (di-giti
 | `chibi-hooded-textured-master.glb` | 54.668.072 byte | Master bertekstur; tanpa klip |
 | `chibi-hooded-master.glb` | 45.557.660 byte | Master mesh; tanpa klip |
 
-Semua GLB memiliki header v2 dan tidak membutuhkan URI `.bin`/tekstur eksternal. Salinan `tess/` dipertahankan. `npm run prepare:character` menggabungkan data klip run/standing-relax ke model utama, tanpa menduplikasi mesh/tekstur/skeleton dan tanpa mengubah salinan sumber. Hasilnya `public/models/omen-character.glb`, 3.530.500 byte, dengan tujuh klip. Browser hanya meminta bundle runtime 3,53 MB; GLB sumber, master, dan video tidak dimuat oleh aplikasi. Asal dan checksum bundle dicatat di `docs/character-runtime.json`.
+Semua GLB memiliki header v2 dan tidak membutuhkan URI `.bin`/tekstur eksternal. Salinan `tess/` dipertahankan. `npm run prepare:character` menggabungkan data klip run/standing-relax ke model utama, tanpa menduplikasi mesh/tekstur/skeleton dan tanpa mengubah salinan sumber. Hasilnya `public/models/omen-character.glb`, 1.854.172 byte, dengan tujuh klip. Track yang identik dengan bind pose dibuang dan buffer dikompresi dengan Meshopt. Browser hanya meminta bundle runtime; GLB sumber, master, dan video tidak dimuat oleh aplikasi. Asal dan checksum bundle dicatat di `docs/character-runtime.json`.
 
 Model dinormalisasi ke tinggi 1,65 unit, diklon dengan SkeletonUtils, dan mengikuti capsule Rapier. Semua klip memakai skeleton 65 joint yang kompatibel. Web menggunakan klip asli `idle` (15,33 detik), `walk` (2,33 detik), `run` (1,25 detik), `standing_relax` (17,58 detik), dan `jump` (sumber 2,21 detik). Shift + gerak memakai run dengan playback asli 1×. Setelah diam 5 detik, idle berganti standing-relax; gerak atau jump langsung membatalkannya. Timer dan animasi berhenti saat panel/menu terbuka. Idle mempertahankan weight shift animator. Root XZ walk/run/relax dikunci ke bind pose agar tidak bergeser dari collider, termasuk offset Z awal ekspor run; gerak vertikal/pose tulang tetap dipertahankan.
 
@@ -102,7 +127,7 @@ Pemetaan klip dan jeda standing-relax dapat diganti di `src/game/config.ts`. Run
 
 Space dan tombol mobile meminta satu lompatan. Ray di bawah capsule mengecualikan karakter sendiri dan memeriksa arah normal permukaan; permintaan di udara dibuang. Menahan Space tidak menyebabkan lompatan berulang. Ada tabrakan plafon dan furniture. Physics, kontrol, dan mixer animasi ikut berhenti saat panel/menu terbuka.
 
-Model gagal dimuat memakai placeholder hooded dengan tiga tanda cyan. Aset asal memiliki keterbatasan auto-rig jubah; lipatan/penetrasi jubah masih terlihat pada beberapa pose. Perbaikan skin weights dan animasi jubah adalah tahap berikutnya.
+Model gagal dimuat memakai placeholder hooded dengan tiga tanda cyan. Bobot jubah pada aset runtime diperbaiki untuk mengurangi penetrasi badan; tujuh klip dan aset sumber tetap utuh. Jubah masih mengikuti rig, bukan simulasi kain.
 
 Untuk memeriksa ulang inventaris dan salinan:
 
@@ -184,6 +209,6 @@ Hasil pemeriksaan sesi ini dicatat di `docs/VALIDATION.md`.
 
 1. Interior rumah belum bisa dimasuki; pintu hanya bisa diketuk.
 2. Arsitektur rumah/garasi masih procedural; untuk detail setara referensi, model ulang fasad di Blender dan muat lewat pipeline kit, pertahankan collider sederhana.
-3. Klip `defeat` belum dipakai; skin weights jubah/feet contact masih bisa diperbaiki.
+3. Klip `defeat` belum dipakai di workshop; animasi kain sekunder dan kontak kaki masih bisa dipoles.
 4. Kamera bertabrakan dengan collider Rapier, belum dengan props tanpa collider (tanaman, lampion).
 5. Lakukan QA perangkat fisik, Safari/Firefox, koneksi lambat, kemudian hosting.

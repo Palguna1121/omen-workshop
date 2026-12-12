@@ -42,6 +42,7 @@ type GameState = {
   celebrateAt: number;
   knocks: number;
   found: string[];
+  foundHydrated: boolean;
   /** Naik setiap kristal disembunyikan lagi; me-remount komponen kristal. */
   crystalRound: number;
   toast: { id: number; text: string } | null;
@@ -91,6 +92,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   celebrateAt: 0,
   knocks: 0,
   found: [],
+  foundHydrated: false,
   crystalRound: 0,
   toast: null,
   ready: () =>
@@ -130,7 +132,10 @@ export const useGameStore = create<GameState>((set, get) => ({
     writeFound(next);
     return true;
   },
-  hydrateFound: () => set({ found: readFound() }),
+  hydrateFound: () => {
+    // Arcade melepas kanvas dunia. Saat kembali, progres sesi tetap dipakai.
+    if (!get().foundHydrated) set({ found: readFound(), foundHydrated: true });
+  },
   resetCrystals: () => {
     set((state) => ({ found: [], crystalRound: state.crystalRound + 1, celebrateAt: 0 }));
     writeFound([]);

@@ -261,6 +261,17 @@ export const monitors = [
 ] as const;
 export const DESK_ORIGIN: Vec3 = [-3.3, 0, -4.3];
 
+/** Barang di sebelah luar dinding kanan, bukan bagian dari isi garasi. */
+export function ExteriorCrates() {
+  return (
+    <>
+      <KitInstances name="crate" items={[{ position: [7.2, 0.08, 3.1], rotation: 0.4 }, { position: [7.35, 0.68, 3.0], rotation: 1.1, scale: 0.8 }]} />
+      <KitInstances name="barrel" items={[{ position: [7.25, 0.08, 2.0] }]} />
+      <KitInstances name="bucket" items={[{ position: [6.95, 0.08, 1.35], rotation: 0.6 }]} />
+    </>
+  );
+}
+
 /** Interior garasi: setiap sudut punya benda yang bisa dipakai. */
 export function Interior() {
   const wood = palette.woodWarm;
@@ -498,10 +509,6 @@ export function Interior() {
       <StringLights from={[GARAGE.minX + 0.3, 3.72, -4.7]} to={[GARAGE.maxX - 0.3, 3.72, -4.7]} sag={0.22} count={20} color="#ffc98a" />
       <StringLights from={[GARAGE.minX + 0.3, 3.75, 4.6]} to={[GARAGE.maxX - 0.3, 3.75, 4.6]} sag={0.3} count={20} color="#d9a8ff" />
       <KitInstances name="moss" items={ceilingMoss} castShadow={false} />
-      <CrystalCluster position={[-3.6, 2.335, -4.6]} scale={0.35} />
-      <CrystalCluster position={[GARAGE.maxX - 0.75, 0.1, 0.75]} scale={1.3} />
-      <CrystalCluster position={[GARAGE.maxX - 0.75, 0.1, -2.6]} scale={1.1} color="#7f8cff" />
-      <CrystalCluster position={[GARAGE.maxX - 0.6, 2.04, 2.95]} scale={0.45} />
       <KitInstances name="potted_plant" items={indoorPotted} />
       <KitInstances name="monstera" items={indoorMonstera} />
       <KitInstances name="plant_small" items={shelfPlants} />
@@ -511,15 +518,19 @@ export function Interior() {
       <KitInstances name="bear" items={[{ position: [GARAGE.maxX - 0.55, 2.51, 2.15], rotation: -Math.PI / 2 }]} />
       <KitInstances name="books" items={[{ position: [-2.55, 3.085, -4.62], rotation: 0.2 }]} />
       <KitInstances name="box_closed" items={[{ position: [5.1, 0.08, -2.75], rotation: 0.3 }, { position: [5.1, 0.53, -2.75], rotation: 0.9, scale: 0.8 }]} />
-      <KitInstances name="crate" items={[{ position: [7.2, 0.08, 3.1], rotation: 0.4 }, { position: [7.35, 0.68, 3.0], rotation: 1.1, scale: 0.8 }]} />
-      <KitInstances name="barrel" items={[{ position: [7.25, 0.08, 2.0] }]} />
-      <KitInstances name="bucket" items={[{ position: [6.95, 0.08, 1.35], rotation: 0.6 }]} />
-      <Vine position={[-4.9, 3.0, -4.48]} length={1.1} seed={1} />
-      <Vine position={[-1.8, 2.25, -4.48]} length={0.8} seed={2} />
-      <Vine position={[2.2, 2.8, -4.45]} length={1.0} seed={3} />
-      <Vine position={[4.6, 2.8, -4.45]} length={0.7} seed={4} />
-      <Vine position={[-5.7, 3.8, 3.4]} length={1.5} seed={5} />
-      <Vine position={[5.7, 3.8, -3.6]} length={1.3} seed={6} />
+      <StaticBatch castShadow={false} receiveShadow={false}>
+        {/* Dekorasi tetap; kristal koleksi yang bergerak ada di Crystals. */}
+        <CrystalCluster position={[-3.6, 2.335, -4.6]} scale={0.35} />
+        <CrystalCluster position={[GARAGE.maxX - 0.75, 0.1, 0.75]} scale={1.3} />
+        <CrystalCluster position={[GARAGE.maxX - 0.75, 0.1, -2.6]} scale={1.1} color="#7f8cff" />
+        <CrystalCluster position={[GARAGE.maxX - 0.6, 2.04, 2.95]} scale={0.45} />
+        <Vine position={[-4.9, 3.0, -4.48]} length={1.1} seed={1} />
+        <Vine position={[-1.8, 2.25, -4.48]} length={0.8} seed={2} />
+        <Vine position={[2.2, 2.8, -4.45]} length={1.0} seed={3} />
+        <Vine position={[4.6, 2.8, -4.45]} length={0.7} seed={4} />
+        <Vine position={[-5.7, 3.8, 3.4]} length={1.5} seed={5} />
+        <Vine position={[5.7, 3.8, -3.6]} length={1.3} seed={6} />
+      </StaticBatch>
       <GamingChair position={[-3.3, 0.08, -3.35]} />
       <Banner position={[GARAGE.maxX - 0.17, 3.0, -0.9]} rotationY={-Math.PI / 2} size={[0.6, 0.9]} />
       <mesh position={[-2.55, 0.42, 3.3]} scale={[1, 0.6, 1]} material={surface({ color: "#b8452f", roughness: 0.95 })} castShadow>

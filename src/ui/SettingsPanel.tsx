@@ -33,6 +33,7 @@ function GraphicsTab() {
         ]}
         onChange={(preset) => applyPreset(preset)}
       />
+      <p className="settings-note render-software-note"><strong>Browser merender 3D lewat CPU.</strong> Preset Ringan memakai jalur yang lebih hemat. Jika masih tersendat, akselerasi grafis browser bisa membantu.</p>
       {g.preset === "custom" && <p className="settings-note">Kustom: ada opsi yang diubah manual. Pilih preset untuk mengembalikan.</p>}
       <Slider
         label="Resolusi render"
@@ -67,7 +68,7 @@ function AudioTab() {
       />
       <Slider label="Volume utama" value={audio.master} min={0} max={1} step={0.05} format={percent} onChange={(master) => setAudio({ master })} />
       <Slider label="Ambient senja" value={audio.ambient} min={0} max={1} step={0.05} format={percent} onChange={(ambient) => setAudio({ ambient })} />
-      <Slider label="Musik radio" value={audio.music} min={0} max={1} step={0.05} format={percent} onChange={(music) => setAudio({ music })} />
+      <Slider label="Musik & radio" value={audio.music} min={0} max={1} step={0.05} format={percent} onChange={(music) => setAudio({ music })} />
       <Slider label="Efek" value={audio.effects} min={0} max={1} step={0.05} format={percent} onChange={(effects) => setAudio({ effects })} />
       <div className="setting-row">
         <span className="setting-label">Uji suara</span>
@@ -85,7 +86,8 @@ const bindings = [
   ["Space", "Lompat"],
   ["E", "Aksi / berdiri"],
   ["M atau Alt", "Kunci / lepas kursor"],
-  ["Tab", "Peta"],
+  ["Tab", "Peta / Pantai Bara"],
+  ["G", "Arcade Senja"],
   ["Esc", "Pengaturan"],
 ] as const;
 

@@ -2,7 +2,7 @@ import type { IconName } from "@/ui/Icon";
 
 export type Vec3 = [number, number, number];
 export type SpotId =
-  "sofa" | "desk" | "workbench" | "radio" | "bike" | "portal" | "roof" | "door";
+  "sofa" | "desk" | "workbench" | "radio" | "bike" | "portal" | "roof" | "door" | "beachGate";
 // Mulai di halaman depan, menghadap pintu garasi.
 export const PLAYER_SPAWN: Vec3 = [0, 0.95, 9.5];
 export const playerMotion = {
@@ -21,7 +21,7 @@ export const characterAsset = {
   jumpSegment: { startFrame: 0, endFrame: 11, fps: 24 },
 };
 
-export type SpotKind = "sit" | "toggle" | "pulse" | "teleport" | "knock";
+export type SpotKind = "sit" | "toggle" | "pulse" | "teleport" | "knock" | "travel";
 export type Spot = {
   id: SpotId;
   kind: SpotKind;
@@ -41,7 +41,20 @@ export type Spot = {
   destination?: { position: Vec3; yaw: number };
 };
 
+export const BEACH_GATE: Vec3 = [3.1, 0.08, 9.1];
+
 export const spots: Spot[] = [
+  {
+    id: "beachGate",
+    kind: "travel",
+    verb: "Ke Pantai Bara",
+    object: "Portal pancing",
+    position: BEACH_GATE,
+    radius: 1.9,
+    color: "#73e7dd",
+    icon: "beach",
+    iconHeight: 3.05,
+  },
   {
     id: "sofa",
     kind: "sit",

@@ -15,6 +15,7 @@ export default function HomePage() {
           Dunia 3D untuk dijelajahi: rumah, garasi, dan halaman Omen di atas
           bukit saat matahari terbenam. Duduk di sofa, nyalakan radio dan PC,
           lewati portal ke atap, dan temukan delapan kristal yang tersembunyi.
+          Arcade Senja punya dua minigame 3D: Operasi Bayangan dan Turbo Tabrak dengan garasi kustomisasi. Portal halaman atau peta Workshop membawa Omen ke tiga spot mancing di Pantai Bara.
         </p>
       </section>
       <noscript>

@@ -5,7 +5,7 @@ import "@fontsource/fredoka/600.css";
 import "./globals.css";
 
 const description =
-  "Jelajahi rumah, garasi, dan halaman Omen di atas bukit saat matahari terbenam. Duduk, nyalakan radio, lewati portal, dan temukan kristal yang tersembunyi.";
+  "Jelajahi rumah, garasi, dan halaman Omen di atas bukit saat matahari terbenam. Berlari membawa Spike, balap melawan Omen, atau memancing ikan mistis di Pantai Bara.";
 
 // Domain publik untuk URL absolut (gambar share). Di Vercel otomatis memakai
 // domain produksi; host lain: set SITE_URL, mis. https://workshop-omen.example.

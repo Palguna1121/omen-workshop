@@ -1,4 +1,6 @@
 export type IconName =
+  | "beach"
+  | "arcade"
   | "arrow"
   | "sound"
   | "mute"
@@ -20,6 +22,8 @@ export type IconName =
   | "lock"
   | "player";
 export const iconPaths: Record<IconName, string> = {
+  beach: "M3 20c2 0 2-2 4-2s2 2 5 2 3-2 5-2 2 2 4 2M12 5a7 7 0 0 1 8 7H6a7 7 0 0 1 6-7ZM12 5l1-2m0 9-2 5",
+  arcade: "M7 8h10a4 4 0 0 1 4 3l1 4a3 3 0 0 1-5 3l-2-2H9l-2 2a3 3 0 0 1-5-3l1-4a4 4 0 0 1 4-3Zm1 3v4m-2-2h4m5-1h.01m3 2h.01",
   arrow: "M5 12h14m-6-6 6 6-6 6",
   sound: "M11 5 6 9H3v6h3l5 4V5Zm4 3a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14",
   mute: "M11 5 6 9H3v6h3l5 4V5Zm5 5 5 5m0-5-5 5",

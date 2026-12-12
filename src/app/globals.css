@@ -1672,3 +1672,66 @@ body {
 .loading-steps .done {
   color: var(--muted);
 }
+
+/* Entrypoint Arcade follows the existing dusk controls. */
+.arcade-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 46px;
+  border: 1px solid #ffcfad63;
+  border-radius: 999px;
+  padding: 0 16px;
+  background: #211630eb;
+  color: #ffe6cf;
+  font-weight: 800;
+}
+.arcade-trigger:hover { background: #432b51; }
+.arcade-widget { color: var(--accent); }
+@media (max-width: 370px) {
+  .widget-actions { gap: 5px; }
+  .location small { letter-spacing: .5px; }
+}
+
+.map-destination {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid #e6be8e55;
+  border-radius: 13px;
+  background: #382238;
+  text-align: left;
+}
+.map-destination:hover { background: #4c2d44; }
+.map-destination svg { color: var(--accent); }
+.map-destination b, .map-destination small { display: block; }
+.map-destination small { color: var(--muted); }
+
+/* Ringan still keeps readable controls without sampling a moving 3D backdrop. */
+.game-shell[data-render-light="true"] :is(
+  .widget, .minimap, .brand-mark, .hero-chip, .crystal-counter,
+  .interaction-prompt button, .explore-hint, .controls-guide, .world-marker,
+  .touch-jump, .touch-interact, .touch-camera-hint, .joystick, .toast, .lock-hint
+) {
+  backdrop-filter: none;
+  background-color: #1e142b;
+  box-shadow: 0 3px 10px #09061355;
+}
+.game-shell[data-render-light="true"] .world-dialog::backdrop {
+  backdrop-filter: none;
+}
+
+@media (max-width: 600px) {
+  .hero-actions { gap: 9px; }
+  .hero-actions .cta { min-height: 46px; padding-inline: 15px; }
+  .hero-actions .arcade-trigger { padding-inline: 11px; }
+}
+
+.render-software-note { display: none; }
+.game-shell[data-render-software="true"] .render-software-note { display: block; }

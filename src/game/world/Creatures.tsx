@@ -1,6 +1,6 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { Group, InstancedMesh, Matrix4, Mesh, Vector3 } from "three";
+import { Group, InstancedMesh, Matrix4, Mesh, Sphere, Vector3 } from "three";
 import { useGameStore } from "@/store/gameStore";
 import type { Vec3 } from "../config";
 import { sfx } from "../audio/sound";
@@ -94,6 +94,12 @@ function Fireflies({ center, count = 36 }: { center: Vec3; count?: number }) {
   );
   const m = useMemo(() => new Matrix4(), []);
   const target = useMemo(() => new Vector3(), []);
+  // Radius panggil 7 m + orbit 1,2 m, termasuk gerakan vertikal. Batas
+  // tetap mencakup seluruh lintasan tanpa menghitung ulang tiap frame.
+  const bounds = useMemo(
+    () => new Sphere(new Vector3(center[0], center[1] + 1.5, center[2]), 9),
+    [center],
+  );
   useFrame(({ clock }, delta) => {
     const g = mesh.current;
     if (!g) return;
@@ -122,7 +128,7 @@ function Fireflies({ center, count = 36 }: { center: Vec3; count?: number }) {
     g.instanceMatrix.needsUpdate = true;
   });
   return (
-    <instancedMesh ref={mesh} args={[undefined, undefined, count]} material={glow("#d9ff8a", 7)} frustumCulled={false}>
+    <instancedMesh ref={mesh} args={[undefined, undefined, count]} material={glow("#d9ff8a", 7)} boundingSphere={bounds}>
       <sphereGeometry args={[1, 6, 4]} />
     </instancedMesh>
   );

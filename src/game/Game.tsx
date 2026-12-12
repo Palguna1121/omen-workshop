@@ -3,13 +3,14 @@
 import {
   Component,
   Suspense,
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useState,
   type ReactNode,
 } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import { Physics } from "@react-three/rapier";
-import { Preload } from "@react-three/drei";
 import { ACESFilmicToneMapping, PCFShadowMap } from "three";
 import { useGameStore } from "@/store/gameStore";
 import { useSettings } from "@/store/settingsStore";
@@ -27,6 +28,9 @@ import { SettingsPanel } from "@/ui/SettingsPanel";
 import { HUD } from "@/ui/HUD";
 import { LoadingScreen } from "@/ui/LoadingScreen";
 import { playerMotion } from "./config";
+import { useTravel } from "@/ui/TravelButton";
+import { runtime } from "./runtime";
+import { ProfileContext, renderDpr, renderProfile, softwareRenderer } from "./world/renderProfile";
 
 export function GameFallback() {
   return (
@@ -60,31 +64,65 @@ class GameBoundary extends Component<
   }
 }
 
-function SceneReady() {
-  const { gl } = useThree();
-  useEffect(() => {
-    useGameStore.getState().ready();
-  }, [gl]);
+function SceneReady({ onReady }: { onReady: () => void }) {
+  const { gl, scene, camera } = useThree();
+  useLayoutEffect(() => {
+    // Kompilasi semua material, tanpa menggambar dunia enam kali lewat
+    // CubeCamera sementara. Pantulan sungguhan tetap dibuat di Atmosphere.
+    let mounted = true;
+    let frame: number | undefined;
+    const ready = () => {
+      if (!mounted) return;
+      frame = requestAnimationFrame(() => {
+        useGameStore.getState().ready();
+        onReady();
+      });
+    };
+    void gl.compileAsync(scene, camera).then(ready, (error) => {
+      // Jika prewarm gagal, renderer masih bisa mengompilasi saat draw pertama.
+      if (mounted) console.warn("Prakompilasi shader Omen gagal", error);
+      ready();
+    });
+    return () => {
+      mounted = false;
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    };
+  }, [gl, scene, camera, onReady]);
   return null;
 }
 
 function detectDevice() {
   const canvas = document.createElement("canvas");
   const gl = canvas.getContext("webgl2");
-  if (!gl) return { supported: false, low: true };
+  if (!gl) return { supported: false, low: true, software: false };
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  const software = info ? softwareRenderer(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : false;
   gl.getExtension("WEBGL_lose_context")?.loseContext();
   return {
     supported: true,
+    software,
     low:
+      software ||
       matchMedia("(pointer: coarse)").matches ||
       navigator.hardwareConcurrency <= 4,
   };
 }
 
 function GameCanvas() {
+  const openBeach = useTravel("beach");
+  useLayoutEffect(() => {
+    runtime.travelToBeach = openBeach;
+    return () => {
+      if (runtime.travelToBeach === openBeach) runtime.travelToBeach = null;
+    };
+  }, [openBeach]);
   const [device] = useState(detectDevice);
   const [lost, setLost] = useState(false);
+  // Kembali dari arcade membawa fase "playing", tetapi kanvasnya baru.
+  const [sceneReady, setSceneReady] = useState(false);
+  const markReady = useCallback(() => setSceneReady(true), []);
   const resolution = useSettings((s) => s.graphics.resolution);
+  const profile = useSettings((s) => renderProfile(s.graphics, device.software));
   const [deviceDpr] = useState(() => Math.min(globalThis.devicePixelRatio || 1, 1.5));
   const phase = useGameStore((s) => s.phase);
   const paused = useGameStore(
@@ -115,15 +153,20 @@ function GameCanvas() {
   return (
     <main
       className={`game-shell phase-${phase}`}
+      data-world-ready={sceneReady}
+      data-render-light={profile !== "full"}
+      data-render-software={device.software}
       aria-label="Workshop Omen, dunia 3D"
     >
       <div className="game-canvas">
         <Canvas
           shadows={{ type: PCFShadowMap }}
-          dpr={Math.max(0.5, deviceDpr * resolution)}
+          dpr={renderDpr(profile, deviceDpr, resolution)}
           camera={{ position: [19, 8.6, 31], fov: 45, near: 0.1, far: 1200 }}
           gl={{
-            antialias: !device.low,
+            // Standar/Tinggi sudah memakai SMAA di composer. MSAA konteks
+            // tak bisa dimatikan setelah pindah ke Ringan tanpa me-reload.
+            antialias: false,
             powerPreference: "high-performance",
             toneMapping: ACESFilmicToneMapping,
           }}
@@ -146,11 +189,12 @@ function GameCanvas() {
           <color attach="background" args={["#1c1430"]} />
           <Suspense fallback={null}>
             <Physics gravity={[0, playerMotion.gravity, 0]} paused={paused} timeStep={1 / 60}>
-              <World />
+              <ProfileContext.Provider value={profile}>
+                <World />
+              </ProfileContext.Provider>
               <Player />
               <InteractionSystem />
-              <Preload all />
-              <SceneReady />
+              <SceneReady onReady={markReady} />
               <GameCamera />
               <SoundDriver />
               <FpsMeter />
@@ -160,10 +204,10 @@ function GameCanvas() {
           <Effects />
         </Canvas>
       </div>
-      <HUD />
+      {sceneReady && <HUD />}
       <SettingsPanel />
       <MapOverlay />
-      <LoadingScreen />
+      <LoadingScreen waiting={!sceneReady} />
       <AudioHelper />
     </main>
   );

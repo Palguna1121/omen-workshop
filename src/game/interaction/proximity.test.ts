@@ -1,6 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { findNearestSpot } from "./proximity";
+import { BEACH_GATE } from "../config";
 
 describe("Interaksi berdasarkan jarak", () => {
   test("halaman spawn, tengah garasi, dan titik jauh tidak memicu spot", () => {
@@ -22,6 +23,10 @@ describe("Interaksi berdasarkan jarak", () => {
     assert.equal(findNearestSpot(-11.6, 4.1, 0), null);
     assert.equal(findNearestSpot(-3.3, -2.5, 4.48), "roof");
     assert.equal(findNearestSpot(-3.3, -2.5, 0), "desk");
+  });
+  test("portal pancing punya jalur pendek dari spawn, tetapi tidak aktif di lantai lain", () => {
+    assert.equal(findNearestSpot(BEACH_GATE[0] - 1.4, BEACH_GATE[2] + 0.15, BEACH_GATE[1]), "beachGate");
+    assert.equal(findNearestSpot(BEACH_GATE[0], BEACH_GATE[2], 4.45), null);
   });
   test("batas radius inklusif", () => {
     assert.equal(findNearestSpot(0, -3.5 + 1.7), "radio");

@@ -9,7 +9,7 @@ import {
 import { useAnimations, useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { Box3, DoubleSide, Group, Mesh, SkinnedMesh, Vector3, type Material } from "three";
+import { Box3, DoubleSide, Group, Mesh, SkinnedMesh, Sphere, Vector3, type Material } from "three";
 import { characterAsset, playerMotion } from "../config";
 import { runtime } from "../runtime";
 import { useGameStore } from "@/store/gameStore";
@@ -76,34 +76,35 @@ class ModelBoundary extends Component<
 }
 
 function Model({ url }: { url: string }) {
-  const gltf = useGLTF(url, false);
+  const gltf = useGLTF(url, false, true);
   const { scene, clips, scale, floor } = useMemo(() => {
     const scene = clone(gltf.scene);
-    scene.traverse((object) => {
-      if (object instanceof Mesh) {
-        object.castShadow = true;
-        object.receiveShadow = true;
-        object.frustumCulled = false;
-        // Jubah tipis tetap terlihat saat lipatannya menghadap balik.
-        const twoSided = (source: Material) => {
-          const material = source.clone();
-          material.side = DoubleSide;
-          return material;
-        };
-        object.material = Array.isArray(object.material)
-          ? object.material.map(twoSided)
-          : twoSided(object.material);
-      }
-    });
-    // Perbarui skeleton sebelum menghitung bounds dan menormalkan tinggi.
     scene.updateMatrixWorld(true);
     scene.traverse((object) => {
+      if (!(object instanceof Mesh)) return;
+      object.castShadow = true;
+      object.receiveShadow = true;
+      // Bundle Omen sudah dua sisi. Salin hanya untuk material pengganti.
+      const twoSided = (source: Material) => {
+        if (source.side === DoubleSide) return source;
+        const material = source.clone();
+        material.side = DoubleSide;
+        return material;
+      };
+      object.material = Array.isArray(object.material)
+        ? object.material.map(twoSided)
+        : twoSided(object.material);
       if (object instanceof SkinnedMesh) {
         object.skeleton.update();
         object.computeBoundingBox();
+        // Lingkupi jubah, duduk, transisi dan pose jatuh tanpa menghitung
+        // ulang skinning di CPU setiap frame. Gerak dunia mengikuti group.
+        object.boundingSphere = object.boundingBox!.getBoundingSphere(new Sphere());
+        object.boundingSphere.radius *= 1.5;
       }
     });
-    const box = new Box3().setFromObject(scene, true);
+    // Pakai ulang box lokal di atas, bukan skinning 27 ribu vertex dua kali.
+    const box = new Box3().setFromObject(scene);
     const height = box.getSize(new Vector3()).y;
     const scale = characterAsset.height / Math.max(height, 0.1);
     return {

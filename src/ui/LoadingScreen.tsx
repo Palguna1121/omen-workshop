@@ -49,11 +49,11 @@ export function LoadingView({
 }
 
 /** Tahap 2–3: aset 3D (useProgress), lalu kompilasi shader & frame pertama. */
-export function LoadingScreen() {
+export function LoadingScreen({ waiting = false }: { waiting?: boolean }) {
   const phase = useGameStore((s) => s.phase);
   const { progress, active, loaded, total } = useProgress();
-  if (phase !== "loading" && !(phase === "ready" && active)) return null;
-  const assetsDone = !active && progress >= 100;
+  if (!waiting && phase !== "loading" && !(phase === "ready" && active)) return null;
+  const assetsDone = !active && (progress >= 100 || phase === "playing");
   return assetsDone ? (
     <LoadingView stage={2} progress={100} detail="Menyiapkan shader dan cahaya pertama." />
   ) : (

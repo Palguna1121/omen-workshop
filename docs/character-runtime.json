@@ -1,7 +1,7 @@
 {
   "entry": "/models/omen-character.glb",
-  "bytes": 3530500,
-  "sha256": "1991228fd5b6362464cd353cee676db13fb80ad9c9594c44bb6b4936f9a45b22",
+  "bytes": 1854172,
+  "sha256": "2b2b9ea1988e860694625885e829690efcac22357d2362143b6abec1efbf704f",
   "sources": [
     {
       "file": "chibi-animation-source.glb",
@@ -24,5 +24,16 @@
     "walk",
     "run",
     "standing_relax"
-  ]
+  ],
+  "channels": [
+    53,
+    53,
+    53,
+    53,
+    53,
+    53,
+    53
+  ],
+  "mergedBytes": 3530500,
+  "capeVertices": 2963
 }

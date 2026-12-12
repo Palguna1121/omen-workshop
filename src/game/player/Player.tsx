@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import {
   CapsuleCollider,
@@ -17,6 +17,10 @@ import { standUp } from "../interaction/actions";
 
 export function Player() {
   const body = useRef<RapierRigidBody>(null);
+  const [spawn] = useState(() => ({
+    position: runtime.teleport?.position ?? PLAYER_SPAWN,
+    heading: runtime.teleport ? runtime.heading : Math.PI,
+  }));
   const visual = useRef<Group>(null);
   const keys = useController();
   const { world, rapier } = useRapier();
@@ -130,7 +134,7 @@ export function Player() {
   return (
     <RigidBody
       ref={body}
-      position={PLAYER_SPAWN}
+      position={spawn.position}
       colliders={false}
       enabledRotations={[false, false, false]}
       friction={0}
@@ -139,7 +143,7 @@ export function Player() {
       canSleep={false}
     >
       <CapsuleCollider args={[0.52, 0.3]} />
-      <group ref={visual} position={[0, -0.82, 0]} rotation={[0, Math.PI, 0]}>
+      <group ref={visual} position={[0, -0.82, 0]} rotation={[0, spawn.heading, 0]}>
         <Character />
       </group>
     </RigidBody>
