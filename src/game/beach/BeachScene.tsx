@@ -4,7 +4,7 @@ import {
 import { useGLTF } from "@react-three/drei";
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import {
-  type Camera, type AnimationAction, AnimationMixer, Box3, DoubleSide, Group, MathUtils, Mesh, PerspectiveCamera, SkinnedMesh, Vector3,
+  type Camera, type AnimationAction, AnimationMixer, Box3, type BufferGeometry, Color, type DirectionalLight, DoubleSide, Group, type HemisphereLight, MathUtils, Mesh, PerspectiveCamera, type ShaderMaterial, SkinnedMesh, Vector3,
 } from "three";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { useGameStore } from "@/store/gameStore";
@@ -12,16 +12,27 @@ import { useSettings } from "@/store/settingsStore";
 import { sfx } from "../audio/sound";
 import { characterAsset } from "../config";
 import { inPlaceAnimations } from "../player/animations";
-import { buildLandscape } from "./landscape";
+import { FpsMeter } from "../fps";
+import { BAY_BOAT_X, BAY_BOAT_Z, buildLandscape } from "./landscape";
+import { surfaceHeight, weatherAmount } from "./ocean";
+import { seaLevel } from "./coastline";
+import type { WeatherMode } from "./weather";
+import { beachDefaults, beachProfile, type BeachTuning } from "./beachSettings";
 import { BeachWalk, canStand, nearby, onDeck, shore, stationFor, type Station } from "./navigation";
 import { spotIds, spots } from "./spots";
 import type { LiveFishing } from "./fishing/pose";
 import { Tide } from "./Tide";
+import { PierLights } from "./PierLights";
+import { beachSurfaceFragment, beachSurfaceVertex, surfaceKinds } from "./surfaces";
 
 const Angler = lazy(() => import("./fishing/Angler").then(mod => ({ default: mod.Angler })));
 
 type StageProps = {
   live?: LiveFishing;
+  weather?: WeatherMode;
+  tuning?: BeachTuning;
+  inspection?: "merchant" | "kiosk" | null;
+  onThunder?: () => void;
   locked: boolean;
   walk: BeachWalk;
   paused: boolean;
@@ -30,7 +41,7 @@ type StageProps = {
   onArrive: (station: Station) => void;
 };
 
-function PlayerModel({ walk, url, live }: { walk: BeachWalk; url: string; live?: LiveFishing }) {
+function PlayerModel({ walk, url, live, low, frozen }: { walk: BeachWalk; url: string; live?: LiveFishing; low: boolean; frozen: boolean }) {
   const gltf = useGLTF(url, false, true);
   const current = useRef<AnimationAction | undefined>(undefined);
   const player = useMemo(() => {
@@ -53,13 +64,22 @@ function PlayerModel({ walk, url, live }: { walk: BeachWalk; url: string; live?:
       gltf.animations.filter(c => [keys.idle, keys.walk, keys.run, keys.sit].includes(c.name)),
       [keys.walk, keys.run], scene,
     );
-    const actions = new Map(clips.map(clip => [clip.name, mixer.clipAction(clip)]));
+    const byName = new Map(clips.map(clip => [clip.name, clip]));
     return {
-      scene, scale, floor, mixer,
+      scene, scale, floor,
+      dispose() {
+        current.current = undefined;
+        mixer.stopAllAction();
+        mixer.uncacheRoot(scene);
+        scene.traverse(node => { if (node instanceof SkinnedMesh) node.skeleton.dispose(); });
+      },
       tick(dt: number) {
         const motion = walk.seated ? keys.sit : walk.speed > 4 ? keys.run : walk.speed > 0.1 ? keys.walk : keys.idle;
-        const next = actions.get(motion) ?? actions.get(keys.idle);
-        if (next && next !== current.current) {
+        const clip = byName.get(motion) ?? byName.get(keys.idle);
+        if (clip && current.current?.getClip() !== clip) {
+          // React's development lifecycle can restart effects on the same
+          // model. Never keep a handle to an action already uncached.
+          const next = mixer.clipAction(clip);
           current.current?.fadeOut(0.16);
           next.reset().play();
           if (current.current) next.fadeIn(0.16);
@@ -70,19 +90,13 @@ function PlayerModel({ walk, url, live }: { walk: BeachWalk; url: string; live?:
     };
   }, [gltf, walk]);
   // Apply base animation before the rod grip and fishing pose.
-  useFrame((_, dt) => player.tick(dt), -0.5);
-  useEffect(() => () => {
-    player.mixer.stopAllAction();
-    player.mixer.uncacheRoot(player.scene);
-    player.scene.traverse(node => {
-      if (node instanceof SkinnedMesh) node.skeleton.dispose();
-    });
-  }, [player]);
+  useFrame((_, dt) => { if (!frozen) player.tick(dt); }, -0.5);
+  useEffect(() => () => player.dispose(), [player]);
   return <>
     <group scale={player.scale} position-y={player.floor} rotation-y={characterAsset.rotationY}>
       <primitive object={player.scene} dispose={null} />
     </group>
-    {live && <Suspense fallback={null}><Angler live={live} model={player.scene} /></Suspense>}
+    {live && <Suspense fallback={null}><Angler live={live} model={player.scene} low={low} /></Suspense>}
   </>;
 }
 
@@ -105,15 +119,72 @@ class ModelBoundary extends Component<{ children: ReactNode }, { failed: boolean
   render() { return this.state.failed ? <Traveler /> : this.props.children; }
 }
 
-function Landscape({ walk, fishing, reduced }: { walk: BeachWalk; fishing: boolean; reduced: boolean }) {
+const goldLight = new Color("#ffc197");
+const cloudLight = new Color("#a1c4ed");
+const clearFill = new Color("#ddecff");
+const stormFill = new Color("#91a9cc");
+
+function CoastLights({ weather }: { weather: WeatherMode }) {
+  const hemi = useRef<HemisphereLight>(null);
+  const sun = useRef<DirectionalLight>(null);
+  const opacity = useRef<number>(weatherAmount(weather));
+  useFrame((_, dt) => {
+    const strength = MathUtils.damp(opacity.current, weatherAmount(weather), 1.6, Math.min(dt,.09));
+    opacity.current = strength;
+    if (hemi.current) {
+      hemi.current.intensity = MathUtils.lerp(1.76, 1.42, strength);
+      hemi.current.color.copy(clearFill).lerp(stormFill, strength);
+    }
+    if (sun.current) {
+      sun.current.intensity = MathUtils.lerp(2.65, 1.38, strength);
+      sun.current.color.copy(goldLight).lerp(cloudLight, strength);
+    }
+  });
+  return <>
+    <hemisphereLight ref={hemi} intensity={1.76} color={clearFill} groundColor="#896c87" />
+    <directionalLight ref={sun} position={[4, 8, -6]} intensity={2.65} color={goldLight} />
+  </>;
+}
+
+function Landscape({ walk, fishing, reduced, low, weather, wind }: {
+  walk: BeachWalk; fishing: boolean; reduced: boolean; low: boolean; weather: WeatherMode; wind: number;
+}) {
   const shop = useRef<Mesh>(null);
   const boat = useRef<Mesh>(null);
   const tide = useRef(0);
+  const localWind = useRef(wind);
+  const opacity = useRef<number>(weatherAmount(weather));
+  const parts = useMemo(() => buildLandscape(), []);
+  const surfaces = useRef<Group>(null);
+  const uniforms = useMemo(() => Object.fromEntries(Object.keys(parts).map((name) => [name, {
+    kind: { value: surfaceKinds[name] }, detail: { value: low ? 0 : 1 }, overcast: { value: 0 },
+    time: { value: 0 }, windStrength: { value: .45 },
+  }])), [parts, low]);
   useFrame(({ camera }, delta) => {
-    if (boat.current && !reduced) {
-      tide.current += Math.min(delta, 0.09);
-      boat.current.position.y = Math.sin(tide.current * 1.35) * 0.074;
-      boat.current.rotation.z = Math.cos(tide.current * 0.92) * 0.011;
+    const step = Math.min(delta,.09);
+    opacity.current = MathUtils.damp(opacity.current, weatherAmount(weather), 1.6, step);
+    localWind.current = MathUtils.damp(localWind.current, wind, 1.6, step);
+    if (!reduced) tide.current += step;
+    const t = tide.current;
+    for (const child of surfaces.current?.children ?? []) {
+      const material = (child as Mesh<BufferGeometry, ShaderMaterial>).material;
+      if (material?.uniforms.overcast) {
+        material.uniforms.overcast.value = opacity.current;
+        material.uniforms.time.value = t;
+        material.uniforms.windStrength.value = localWind.current;
+      }
+    }
+    if (boat.current) {
+      const sway = .23 * Math.sin(.47*t) * (.22+.78*localWind.current);
+      const surge = .18 * Math.cos(.53*t+.42) * (.22+.78*localWind.current);
+      const heading = .23 + .11 * Math.sin(.51*t) * localWind.current;
+      const x = BAY_BOAT_X+sway, z = BAY_BOAT_Z+surge;
+      const y = (u: number, v: number) => surfaceHeight(
+        x + u*Math.cos(heading) + v*Math.sin(heading),
+        z - u*Math.sin(heading) + v*Math.cos(heading), t, opacity.current, localWind.current);
+      const bow = y(1.42, 0), stern = y(-1.42,0), port = y(0,-.67), starboard = y(0,.67);
+      boat.current.position.set(x, seaLevel + .145 + .55*y(0,0) + .1125*(bow+stern+port+starboard), z);
+      boat.current.rotation.set(-Math.atan2(starboard-port, 1.34),heading,Math.atan2(bow-stern,2.84),"YXZ");
     }
     if (!shop.current) return;
     // Do not let the canopy obscure the avatar when orbiting/already
@@ -128,13 +199,14 @@ function Landscape({ walk, fishing, reduced }: { walk: BeachWalk; fishing: boole
     }
     shop.current.visible = clear;
   });
-  const parts = useMemo(() => buildLandscape(), []);
   useEffect(() => () => { Object.values(parts).forEach(g => g.dispose()); }, [parts]);
-  return <>{Object.entries(parts).map(([name, geometry]) =>
+  return <group ref={surfaces}>{Object.entries(parts).map(([name, geometry]) =>
     <mesh ref={name === "shop" ? shop : name === "boat" ? boat : undefined} key={name} name={name}
-      visible={!fishing || name !== "coast"} geometry={geometry}>
-      <meshBasicMaterial side={DoubleSide} vertexColors toneMapped={false} />
-    </mesh>)}</>;
+      visible={!fishing || name !== "coast"} geometry={geometry}
+      position={name === "boat" ? [BAY_BOAT_X, 0, BAY_BOAT_Z] : undefined}>
+      <shaderMaterial side={DoubleSide} vertexColors toneMapped={false} uniforms={uniforms[name]}
+        vertexShader={beachSurfaceVertex} fragmentShader={beachSurfaceFragment} />
+    </mesh>)}</group>;
 }
 
 // Only the ground and the coarse landmark targets are raycast, never the decorative
@@ -231,7 +303,7 @@ function follow(camera: Camera, framing: Framing, view: View, walk: BeachWalk, l
   }
 }
 
-function CameraAndWalk({ walk, onChange, onArrive, reduced, live }: StageProps & { reduced: boolean }) {
+function CameraAndWalk({ walk, onChange, onArrive, reduced, live, inspection, low }: StageProps & { reduced: boolean; low: boolean }) {
   const actor = useRef<Group>(null);
   const marker = useRef<Mesh>(null);
   const stride = useRef(0);
@@ -250,6 +322,23 @@ function CameraAndWalk({ walk, onChange, onArrive, reduced, live }: StageProps &
   }, [camera, offset, walk]);
 
   useFrame(({ camera }, dt) => {
+    if (inspection) {
+      const close = inspection === "merchant";
+      const narrow = offset.portrait > .45;
+      if (close) {
+        camera.position.set(-3.92, 1.68, narrow ? 1.88 : 1.62);
+        camera.lookAt(-4.35, 1.53, .22);
+      } else {
+        camera.position.set(narrow ? -4.05 : -2.85, narrow ? 2.7 : 2.15, narrow ? 6.8 : 5.05);
+        camera.lookAt(-4.35, 1.69, .11);
+      }
+      const fov = close ? (narrow ? 55 : 43) : (narrow ? 72 : 50);
+      if (camera instanceof PerspectiveCamera && camera.fov !== fov) {
+        camera.fov = fov;
+        camera.updateProjectionMatrix();
+      }
+      return;
+    }
     const step = Math.min(0.06, dt);
     const arrived = live ? null : walk.step(step);
     const near = nearby(walk);
@@ -280,14 +369,14 @@ function CameraAndWalk({ walk, onChange, onArrive, reduced, live }: StageProps &
   }, -1);
 
   return <>
-    <group ref={actor}>
+    <group ref={actor} visible={!inspection}>
       <mesh position-y={0.012} rotation-x={-Math.PI / 2} scale={[1.34, 0.93, 1]}>
         <circleGeometry args={[0.39, 18]} />
         <meshBasicMaterial color="#20102d" transparent depthWrite={false} opacity={0.36} />
       </mesh>
       <ModelBoundary>
         <Suspense fallback={<Traveler />}>
-          {characterAsset.url ? <PlayerModel walk={walk} url={characterAsset.url} live={live} /> : <Traveler />}
+          {characterAsset.url ? <PlayerModel walk={walk} url={characterAsset.url} live={live} low={low} frozen={Boolean(inspection)} /> : <Traveler />}
         </Suspense>
       </ModelBoundary>
     </group>
@@ -326,20 +415,27 @@ function FrameBudget({ walk, paused, idle, active, live }: Pick<StageProps, "wal
   return null;
 }
 
+function screenBudget() {
+  return {
+    pixels: (globalThis.innerWidth || 1) * (globalThis.innerHeight || 1),
+    dpr: globalThis.devicePixelRatio || 1,
+  };
+}
+
 export const BeachScene = memo(function BeachScene(props: StageProps) {
   const reduced = useGameStore(s => s.reducedMotion);
   const graphics = useSettings(s => s.graphics);
-  const low = graphics.preset === "low";
-  const budget = () => Math.max(0.5, Math.min(
-    globalThis.devicePixelRatio || 1, 1.6,
-    Math.sqrt(1_550_000 / ((globalThis.innerWidth || 1) * (globalThis.innerHeight || 1))),
-  ) * graphics.resolution);
-  const [dpr, setDpr] = useState(budget);
+  const tuning = props.tuning ?? beachDefaults;
+  const profile = beachProfile(tuning, graphics);
+  const low = profile.low;
+  const weather = props.weather ?? "clear";
+  const [screen, setScreen] = useState(screenBudget);
   useEffect(() => {
-    const resize = () => setDpr(budget());
+    const resize = () => setScreen(screenBudget());
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);
-  });
+  }, []);
+  const dpr = Math.max(0.5, Math.min(screen.dpr * profile.scale, 1.65, Math.sqrt(1_550_000 / screen.pixels)));
   return <Canvas
     frameloop={props.paused ? "never" : "demand"}
     gl={{ antialias: !low, alpha: false }}
@@ -348,12 +444,14 @@ export const BeachScene = memo(function BeachScene(props: StageProps) {
     onCreated={({ gl }) => gl.domElement.setAttribute("aria-label", "Pantai Bara, kedai di kiri, dermaga di depan, api unggun di kanan")}
   >
     <color attach="background" args={["#ff9d73"]} />
-    <hemisphereLight intensity={2.05} color="#ffecdc" groundColor="#a27ac0" />
-    <directionalLight position={[4, 8, -6]} intensity={2.2} color="#ffa475" />
-    <FrameBudget walk={props.walk} live={props.live} paused={props.paused} idle={reduced ? 8 : low ? 15 : 24} active={low || reduced ? 30 : 60} />
-    <CameraAndWalk {...props} reduced={reduced} />
-    <Tide reduced={reduced} particles={graphics.particles} />
-    <Landscape walk={props.walk} fishing={Boolean(props.live)} reduced={reduced} />
-    {!props.paused && !props.locked && !props.live && <Destinations walk={props.walk} onPick={props.onPick} />}
+    <CoastLights weather={weather} />
+    {profile.showFps && <FpsMeter />}
+    <FrameBudget walk={props.walk} live={props.live} paused={props.paused} idle={reduced ? 8 : low ? 15 : 24} active={reduced ? Math.min(30, profile.rate) : profile.rate} />
+    <CameraAndWalk {...props} reduced={reduced} low={low} />
+    <Tide reduced={reduced} particles={profile.effects} low={low} weather={weather}
+      windStrength={tuning.wind} waveDetail={profile.quality} onThunder={props.onThunder} />
+    {profile.effects && <PierLights />}
+    <Landscape walk={props.walk} fishing={Boolean(props.live)} reduced={reduced} low={low} weather={weather} wind={tuning.wind} />
+    {!props.paused && !props.locked && !props.live && !props.inspection && <Destinations walk={props.walk} onPick={props.onPick} />}
   </Canvas>;
 });

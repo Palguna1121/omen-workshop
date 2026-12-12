@@ -188,3 +188,11 @@
   .navigation .hint { display: none; }
   .navigation kbd { display: none; }
 }
+
+.inspectTools {
+  position: absolute; inset: auto max(12px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+  z-index:3; display:flex; gap:6px; justify-content:space-between; pointer-events:none;
+}
+.inspectTools > div { display:flex; gap:5px; }
+.beach .inspectTools button { padding:0 11px; font-size:14px; min-height:44px; }
+.beach .inspectTools button[aria-pressed="true"] { color:#1e2330; background:#a7eee0; }

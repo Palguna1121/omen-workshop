@@ -1735,3 +1735,6 @@ body {
 
 .render-software-note { display: none; }
 .game-shell[data-render-software="true"] .render-software-note { display: block; }
+
+/* A single DOM marker projected from the live camera, without a nested React root. */
+.game-canvas > .world-marker-projected { position: absolute; inset: 0 auto auto 0; z-index: 5; visibility: hidden; }

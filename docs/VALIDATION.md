@@ -136,3 +136,17 @@ Pada pemeriksaan normal produksi tidak terdeteksi page error. Console memiliki d
 - Turbo Tabrak: pilihan empat bodi baru, warna dan velg membawa model 3D yang sama ke balapan serta tersimpan saat kembali ke arena. Uji desktop dan emulasi sentuh termasuk NOS sampai habis.
 - Pantai Bara: dari portal halaman, uji umpan → lempar → sentak → tarik → ikan terangkat → jual → beli umpan → pindah spot → kembali ke posisi Workshop. Mouse lock desktop bersifat opsional dan bisa dilepas. Alur sentuh 390 × 844 dipakai tanpa lock. Tidak memakai perangkat fisik.
 - Jalur berjalan/menoleh di Workshop pada Radeon 780M Vulkan, 1280 × 800, DPR 1, preset Ringan: p95 frame-time tetap 16,7 ms; median draw call 204 → 205. Hasil ini bukan benchmark ponsel.
+
+### Studi laut dan cuaca
+
+Chrome/Vulkan pada Radeon 780M. Pada sesi lempar kail di viewport sentuh 390×844, DPR 1 dan preset Ringan: checkpoint Cerah p95 33,4 ms dan 16 median draw call; revisi mode Petir p95 33,4 ms dan 17 median draw call. Preset desktop pada pengujian cast terpisah ~60 FPS. Angka ini mengukur browser laptop, bukan perangkat Android/iOS fisik. Render diam dibatasi untuk hemat daya. Untuk membandingkan di HP, aktifkan pengukur FPS dan ukur saat melempar atau menggulung, bukan saat diam.
+
+### Angin, grafis lokal dan aset kedai
+
+Chrome/Vulkan pada Radeon 780M: dari layar Workshop, uji pilih angin 0% dan 100% dengan kondisi Cerah yang sama, lalu mode Petir + Ganas. Skala render mengubah ukuran canvas tanpa reload, nilai bertahan saat kembali ke pantai, dan setelan Workshop tidak berubah. Kios/Pak Ranu dapat diperiksa dari dua sudut di satu canvas. Alur ikan sampai dijual dan pindah spot diuji di desktop serta emulasi sentuh.
+
+Saat lempar di Petir + Ganas, Detail 1280×800 p95 16,8 ms (17 median WebGL draw call); Ringan 390×844 p95 33,4 ms (15 median draw call). Panel juga diuji di 320×620. Angka bukan pengukuran HP fisik.
+
+### Jukung, burung dan ombak pesisir
+
+Build produksi lokal, 76 tes, lint dan cek tipe lulus. Bandingkan tujuh frame dari sudut tetap saat Cerah + Ganas: burung berpindah dengan kepakan berbeda, buih bergerak maju dan surut di pantai. Jukung terlihat dari Teluk Bulan. Alur portal, ubah grafis/cuaca, lempar, tangkap, jual dan berpindah spot lolos pada desktop serta emulasi sentuh. Saat lempar pada Petir + Ganas, p95 16,8 ms (Detail, 1280×800; 17 draw call median) dan 33,4 ms (Ringan, 390×844; 16 draw call median). Pengukuran belum dilakukan di HP fisik.

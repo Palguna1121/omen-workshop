@@ -5,6 +5,7 @@ import type { FishingPose } from "./pose";
 const smooth = (x: number, a = 0, b = 1) => MathUtils.smootherstep(x, a, b);
 const { sin, cos, max, min } = Math;
 export const waterLevel = -0.328;
+export const reelHeight = -0.092, rodLength = 1.62;
 
 // Two-link IK in the actor's local metre space. The skinned GLB has short
 // upper/lower arms and a large hood: never scale a limb to fake extra reach.
@@ -124,7 +125,7 @@ export class AnglingRig {
   showBait = false;
   fishAngle = 0;
   fishScale = 0;
-  readonly length = 1.62;
+  readonly length = rodLength;
 
   constructor(model: Object3D) { this.bones = bind(model); }
 
@@ -175,7 +176,7 @@ export class AnglingRig {
     this.bend = 0.08 + 0.235 * follow + 0.36 * tension + 0.31 * setHook + 0.08 * lift + (bite ? 0.23 + wobble : 0);
     this.tip.set(0, -this.bend, this.length).applyQuaternion(this.rotation).add(this.grip);
     this.crank += dt * (this.strength * 13 + (fighting ? 0.8 : 0));
-    this.reel.set(0.137, -0.05 + cos(this.crank) * 0.047, sin(this.crank) * 0.047).applyQuaternion(this.rotation).add(this.grip);
+    this.reel.set(0.137, reelHeight + cos(this.crank) * 0.047, sin(this.crank) * 0.047).applyQuaternion(this.rotation).add(this.grip);
 
     // Right palm is the physical anchor. The left hand fetches bait, seats it
     // near the hook, leaves the crank on the backswing and follows it under load.

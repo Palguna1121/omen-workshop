@@ -19,6 +19,7 @@ import { Player } from "./player/Player";
 import { IntroCamera } from "./camera/IntroCamera";
 import { GameCamera } from "./camera/GameCamera";
 import { InteractionSystem } from "./interaction/InteractionSystem";
+import { WorldMarker } from "./interaction/Interactable";
 import { AudioHelper } from "./audio/AudioHelper";
 import { Effects } from "./Effects";
 import { SoundDriver } from "./audio/SoundDriver";
@@ -203,6 +204,7 @@ function GameCanvas() {
           <IntroCamera />
           <Effects />
         </Canvas>
+        <WorldMarker />
       </div>
       {sceneReady && <HUD />}
       <SettingsPanel />

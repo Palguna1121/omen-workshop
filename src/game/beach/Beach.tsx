@@ -7,17 +7,21 @@ import { Icon } from "@/ui/Icon";
 import { enableAudioFromGesture, muteAudio } from "../audio/AudioHelper";
 import { disableAudio, enableAudio, setVolumes, sfx } from "../audio/sound";
 import { BeachScene } from "./BeachScene";
+import { BeachFps } from "./BeachFps";
 import { BeachWalk, destinations, nearby, stationFor, spotFor, type Station } from "./navigation";
 import { spots, type SpotId } from "./spots";
 import { defaultFishingPose } from "./fishing/pose";
 import { useBeachPointer } from "./useBeachPointer";
-import { playShore } from "./shoreAudio";
+import { playShore, playWeather, thunderCue } from "./shoreAudio";
+import { WeatherControl } from "./WeatherControl";
+import { beachProfile, readBeachSettings, saveBeachSettings, sanitizeBeachSettings, type BeachTuning } from "./beachSettings";
+import { readWeather, saveWeather, type WeatherMode } from "./weather";
 import styles from "./Beach.module.css";
 
 const Fishing = lazy(() => import("./fishing/Fishing"));
 const stations = ["shop", "fish", "fire", "cove", "reef"] as const;
 const labels = {
-  shop: { name: "Kedai Pancing", compact: "Kedai", action: "Belanja", location: "kedai Bu Rini" },
+  shop: { name: "Kedai Pancing", compact: "Kedai", action: "Belanja", location: "kedai Pak Ranu" },
   fish: { name: spots.pier.name, compact: "Dermaga", action: "Mancing", location: spots.pier.name },
   fire: { name: "Api unggun", compact: "Api", action: "Duduk", location: "api unggun" },
   cove: { name: spots.cove.name, compact: "Teluk", action: "Mancing", location: spots.cove.name },
@@ -39,7 +43,27 @@ function Mark({ spot }: { spot: Station }) {
 
 export default function Beach({ onExit, audioEnabled = false }: { onExit: () => void; audioEnabled?: boolean }) {
   const [walk] = useState(() => new BeachWalk());
+  const [weather, setWeather] = useState(readWeather);
+  const [tuning, setTuning] = useState(readBeachSettings);
+  const workshopGraphics = useSettings(s => s.graphics);
+  const profile = beachProfile(tuning, workshopGraphics);
+  const tune = (changes: Partial<BeachTuning>) => setTuning(previous => sanitizeBeachSettings({ ...previous, ...changes }));
+  useEffect(() => saveBeachSettings(tuning), [tuning]);
+  const chooseWeather = (mode: WeatherMode) => { setWeather(mode); saveWeather(mode); };
   const [panel, setPanel] = useState<Exclude<Station, "fire"> | null>(null);
+  const [inspection, setInspection] = useState<"merchant" | "kiosk" | null>(null);
+  const closeInspection = useCallback(() => setInspection(null), []);
+  const inspecting = inspection !== null;
+  const inspectShop = useCallback(() => setInspection("merchant"), []);
+  useEffect(() => {
+    if (!inspecting) return;
+    document.querySelector<HTMLButtonElement>('[data-shop-inspect="back"]')?.focus({ preventScroll: true });
+    const keydown = (e: KeyboardEvent) => {
+      if (e.code === "Escape") { e.preventDefault(); closeInspection(); }
+    };
+    window.addEventListener("keydown", keydown);
+    return () => window.removeEventListener("keydown", keydown);
+  }, [inspecting, closeInspection]);
   const [fishing, showStage] = useState(false);
   const live = useRef(defaultFishingPose());
   const stage = Boolean(panel && spotFor(panel) && fishing);
@@ -48,6 +72,7 @@ export default function Beach({ onExit, audioEnabled = false }: { onExit: () => 
   });
   const [hidden, setHidden] = useState(false);
   const sound = useGameStore(s => s.audioEnabled);
+  const showFps = profile.showFps;
   const root = useRef<HTMLElement>(null);
   const lastOpened = useRef<Station | null>(null);
   const update = useCallback((near: Station | null, target: Station | null, seated: boolean) => {
@@ -79,6 +104,7 @@ export default function Beach({ onExit, audioEnabled = false }: { onExit: () => 
 
   const close = useCallback(() => {
     setPanel(null);
+    setInspection(null);
     showStage(false);
     live.current = defaultFishingPose();
   }, []);
@@ -94,7 +120,8 @@ export default function Beach({ onExit, audioEnabled = false }: { onExit: () => 
     const button = lastOpened.current && root.current?.querySelector<HTMLButtonElement>(`[data-beach-go="${lastOpened.current}"]`);
     (button || root.current)?.focus({ preventScroll: true });
     function keydown(event: KeyboardEvent) {
-      if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+      if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing ||
+        (event.code !== "Escape" && event.target instanceof Element && event.target.closest("[data-weather-control]"))) return;
       const { code } = event;
       if (movement.has(code)) {
         if (!code.startsWith("Shift")) event.preventDefault();
@@ -142,6 +169,9 @@ export default function Beach({ onExit, audioEnabled = false }: { onExit: () => 
   useEffect(() => {
     if (sound && !hidden) return playShore(walk, mutedByPanel);
   }, [sound, hidden, mutedByPanel, walk]);
+  useEffect(() => {
+    if (sound && !hidden) return playWeather(weather, mutedByPanel && !stage);
+  }, [sound, hidden, mutedByPanel, stage, weather]);
 
   const hint = hud.seated ? "Hangat di sini. Jalan lagi untuk berdiri."
     : hud.target ? `Menuju ${labels[hud.target].location}…`
@@ -151,11 +181,18 @@ export default function Beach({ onExit, audioEnabled = false }: { onExit: () => 
 
   return <>
     <main className={styles.beach} tabIndex={-1} aria-label="Pantai Bara" ref={root}
-      data-beach="" data-locked={pointer.locked} data-beach-spot={spotFor(panel)} data-beach-near={hud.near || ""} data-beach-seated={hud.seated} inert={Boolean(panel)}>
+      data-beach="" data-weather-mode={weather} data-wind={tuning.wind} data-beach-preset={profile.quality} data-locked={pointer.locked} data-beach-spot={spotFor(panel)} data-beach-near={hud.near || ""} data-beach-seated={hud.seated} inert={Boolean(panel) && !inspection}>
       <div className={styles.world}>
-        <BeachScene walk={walk} paused={Boolean(panel && !stage) || hidden}
+        <BeachScene walk={walk} weather={weather} tuning={tuning} inspection={inspection} onThunder={thunderCue} paused={Boolean(panel && !stage && !inspection) || hidden}
           live={stage ? live : undefined} locked={pointer.locked} onPick={choose} onChange={update} onArrive={arrive} />
       </div>
+      {inspection && <div className={styles.inspectTools} aria-label="Lihat kedai dari dekat">
+        <button type="button" data-shop-inspect="back" onClick={closeInspection}>← Belanja lagi</button>
+        <div>
+          <button type="button" data-shop-inspect="merchant" aria-pressed={inspection === "merchant"} onClick={() => setInspection("merchant")}>Pak Ranu</button>
+          <button type="button" data-shop-inspect="kiosk" aria-pressed={inspection === "kiosk"} onClick={() => setInspection("kiosk")}>Kios</button>
+        </div>
+      </div>}
       {!panel && <><header className={styles.header}>
         <button type="button" className={styles.back} aria-label="Kembali ke Workshop" onClick={onExit} data-beach-exit="">
           <span aria-hidden="true">←</span> Workshop
@@ -169,6 +206,8 @@ export default function Beach({ onExit, audioEnabled = false }: { onExit: () => 
           </button>
         </div>
       </header>
+      {!pointer.locked && <WeatherControl mode={weather} change={chooseWeather} tuning={tuning} tune={tune} />}
+      {showFps && <BeachFps />}
       <div className={styles.navigation}>
         <div className={styles.hint} role="status">
           {!hud.target && !hud.seated && <kbd>{hud.near ? "E" : "WASD"}</kbd>}
@@ -187,12 +226,13 @@ export default function Beach({ onExit, audioEnabled = false }: { onExit: () => 
         </nav>
       </div></>}
     </main>
-    {panel && <Suspense fallback={<div className={styles.loading} role="status">
+    {panel && !inspection && <Suspense fallback={<div className={styles.loading} role="status">
       Menyiapkan alat pancing…
       <button type="button" onClick={close}>Kembali</button>
     </div>}>
       <Fishing initialView={panel === "shop" ? "shop" : "fish"} onClose={close}
-        spot={spotFor(panel)} onTravel={travel} live={live} onStageChange={showStage} lockControl={pointer.control} />
+        spot={spotFor(panel)} onInspect={panel === "shop" ? inspectShop : undefined} onTravel={travel} live={live} onStageChange={showStage} lockControl={pointer.control}
+        fpsControl={showFps && <BeachFps fishing />} weatherControl={!pointer.locked && <WeatherControl mode={weather} change={chooseWeather} tuning={tuning} tune={tune} inFishing />} />
     </Suspense>}
   </>;
 }

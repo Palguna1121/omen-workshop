@@ -20,11 +20,14 @@ type View = keyof typeof tabs;
 type Props = {
   initialView: "shop" | "fish";
   onClose: () => void;
+  onInspect?: () => void;
   spot?: SpotId;
   live?: LiveFishing;
   onTravel?: (id: SpotId) => void;
   onStageChange?: (show: boolean) => void;
   lockControl?: ReactNode;
+  weatherControl?: ReactNode;
+  fpsControl?: ReactNode;
 };
 
 const guide = {
@@ -41,7 +44,7 @@ const guide = {
   paused: ["Mancing dijeda", "Lanjutkan saat siap. Umpan terpakai jika kamu keluar sekarang.", "Lanjutkan"],
 } as const;
 
-export default function Fishing({ initialView, onClose, live, spot, onTravel, onStageChange, lockControl }: Props) {
+export default function Fishing({ initialView, onClose, live, spot, onTravel, onStageChange, lockControl, weatherControl, fpsControl, onInspect }: Props) {
   const [view, setView] = useState<View>(initialView);
   const [picker, setPicker] = useState(false);
   const [bag, setBag] = useState(loadBag);
@@ -235,7 +238,8 @@ export default function Fishing({ initialView, onClose, live, spot, onTravel, on
       data-viewing={view} data-fishing-phase={state} data-reduced={reduced}
       onCancel={e => { e.preventDefault(); closeOrPause(); }}
       onKeyDown={e => {
-        if (e.altKey || e.ctrlKey || e.metaKey) return;
+        if (e.altKey || e.ctrlKey || e.metaKey ||
+          (e.code !== "Escape" && e.target instanceof Element && e.target.closest("[data-weather-control]"))) return;
         if (e.code === "Escape") { e.preventDefault(); if (!e.repeat) closeOrPause(); return; }
         if (e.code === "KeyP" && active) {
           e.preventDefault();
@@ -251,7 +255,7 @@ export default function Fishing({ initialView, onClose, live, spot, onTravel, on
       }}>
       <header className={styles.header}>
         <div className={styles.brand}>
-          <span>Pantai Bara{view === "shop" ? " · Bu Rini" : ""}</span>
+          <span>Pantai Bara{view === "shop" ? " · Pak Ranu" : ""}</span>
           <h2>{viewName}</h2>
         </div>
         <div className={styles.wallet} title="Kerang" aria-label={bag.shells + " kerang"}>
@@ -271,6 +275,8 @@ export default function Fishing({ initialView, onClose, live, spot, onTravel, on
           {playing ? <span aria-hidden="true">Ⅱ</span> : <Icon name="close" />}
         </button>
       </header>
+      {atWater && fpsControl}
+      {atWater && !active && weatherControl}
       {!active ? <nav className={styles.tabs} aria-label="Aktivitas pantai">
         {(Object.keys(tabs) as View[]).map(tab => <button key={tab} type="button"
           data-view={tab} aria-current={tab === view ? "page" : undefined} onClick={() => navigate(tab)}>
@@ -282,7 +288,10 @@ export default function Fishing({ initialView, onClose, live, spot, onTravel, on
         <span data-current={phase === "reeling" || phase === "landing"}>3 · Gulung</span>
       </div>}
 
-      {view === "shop" && <Shop bag={bag} update={save} />}
+      {view === "shop" && <>
+        {onInspect && <button type="button" className={styles.inspectShop} data-inspect-shop="" onClick={onInspect}>Lihat kedai dari dekat</button>}
+        <Shop bag={bag} update={save} />
+      </>}
       {view === "book" && <Book bag={bag} update={save} />}
       {choosing && <div className={styles.routes}>
         {spotIds.map(id => <button type="button" data-fishing-travel={id} key={id} onClick={() => {

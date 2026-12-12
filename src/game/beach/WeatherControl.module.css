@@ -1,0 +1,134 @@
+.weather {
+  position: absolute;
+  z-index: 5;
+  right: max(20px, env(safe-area-inset-right));
+  top: max(80px, calc(env(safe-area-inset-top) + 62px));
+  color: #fff0db;
+  pointer-events: auto;
+}
+.weather[data-weather-control="fishing"] { top: max(65px, calc(env(safe-area-inset-top) + 55px)); }
+.weather button[data-weather-toggle] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 11px;
+  border: 1px solid #ffe1b84a;
+  border-radius: 14px;
+  background: #25172fed;
+  color: #ffd8a6;
+  font: 650 13px/1.2 var(--sans);
+}
+.options {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 150px;
+  padding: 6px;
+  display: grid;
+  gap: 2px;
+  border-radius: 15px;
+  border: 1px solid #ffe1b84a;
+  background: #271b33fa;
+  box-shadow: 0 6px 20px #25163388;
+}
+.options > span { padding: 5px 8px; font: 650 12px/1.2 var(--sans); color: #ebcba9; }
+.options button[data-weather-option] {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: #fff0db;
+  background: none;
+  font: 650 13px/1.2 var(--sans);
+}
+.options button[data-weather-option][aria-pressed="true"] { background: #514264; color: #fff5be; }
+.options b { margin-inline-start: auto; }
+.weather button:focus-visible { outline: 2px solid #82ebde; outline-offset: -2px; }
+@media (max-width: 760px) {
+  .weather { right: max(10px, env(safe-area-inset-right)); top: max(66px, calc(env(safe-area-inset-top) + 54px)); }
+  .weather[data-weather-control="fishing"] { top: max(121px, calc(env(safe-area-inset-top) + 110px)); }
+  .weather[data-weather-control="fishing"] button[data-weather-toggle] > span { display: none; }
+}
+@media (max-height: 510px) {
+  .weather[data-weather-control="fishing"] { top: max(54px, calc(env(safe-area-inset-top) + 48px)); }
+}
+.fps {
+  position: absolute;
+  z-index: 2;
+  left: max(20px, env(safe-area-inset-left));
+  top: max(82px, calc(env(safe-area-inset-top) + 62px));
+  border-radius: 9px;
+  padding: 6px 8px;
+  background: #271b33da;
+  color: #a1f7db;
+  font: 600 12px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.fps[data-beach-fps="fishing"] { top: max(65px, calc(env(safe-area-inset-top) + 55px)); }
+@media (max-width: 760px) {
+  .fps { left: max(10px, env(safe-area-inset-left)); top: max(66px, calc(env(safe-area-inset-top) + 54px)); }
+  .fps[data-beach-fps="fishing"] { top: max(121px, calc(env(safe-area-inset-top) + 110px)); }
+}
+@media (max-height: 510px) {
+  .fps[data-beach-fps="fishing"] { top: max(54px, calc(env(safe-area-inset-top) + 48px)); }
+}
+
+.weather .options {
+  box-sizing: border-box;
+  width: min(346px, calc(100vw - 22px));
+  padding: 13px;
+  top: calc(100% + 8px);
+  gap: 10px;
+  max-height: max(154px, calc(100dvh - 147px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  text-align: left;
+  scrollbar-width: thin;
+}
+.heading { display:flex; justify-content:space-between; align-items:center; }
+.heading div { display:grid; gap:3px; }
+.heading small { font:700 9px var(--sans); letter-spacing:.16em; color:#f0b88d; }
+.heading strong { font:600 20px/1 var(--display); }
+.weather .heading button[data-beach-settings-close] { min-height:42px; width:42px; padding:0; border-radius:12px; font-size:25px; }
+.tabs, .modes, .windStops { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:5px; }
+.weather .options button:is([data-beach-settings-tab],[data-weather-option],[data-wind-stop]) {
+  display:flex; justify-content:center; align-items:center; gap:4px; padding:0 3px;
+  min-height:44px; white-space:nowrap; font:650 12px var(--sans); border:1px solid #ffdeb830;
+  border-radius:10px; background:#fff4eb0a; color:#fff2de;
+}
+.weather .options button:is([data-beach-settings-tab],[data-weather-option],[data-wind-stop])[aria-pressed="true"] {
+  color:#fff0bd; background:#524265; border-color:#8de9d9ad;
+}
+.field { min-width:0; margin:0; padding:0; border:0; }
+.field legend { margin:0 0 6px; font:650 12px var(--sans); color:#efd3b6; }
+.modes svg { width:15px; height:15px; }
+.range { display:grid; gap:3px; padding:3px 0 0; }
+.range > span { display:flex; justify-content:space-between; align-items:center; gap:5px; font:650 12px var(--sans); }
+.range output { color:#9cebdd; font-variant-numeric:tabular-nums; }
+.range input { width:100%; height:30px; accent-color:#6edfc7; }
+.setting { display:flex; justify-content:space-between; align-items:center; gap:9px; font:650 13px var(--sans); }
+.setting select {
+  min-height:38px; min-width:125px; border:1px solid #ffdeb83f; border-radius:9px; padding:0 8px;
+  background:#3a2b47; color:#fff2de; color-scheme:dark; font:650 12px var(--sans);
+}
+.weather .options p { color:#d2c1d4; margin:0; font:500 11px/1.44 var(--sans); }
+.weather .options .reset { min-height:38px; border-radius:9px; padding:0 6px; font:650 12px var(--sans); }
+@media (max-width:760px) {
+  .weather[data-weather-control="fishing"] .options { max-height:max(154px,calc(100dvh - 195px)); }
+}
+@media (max-height:510px) {
+  .weather[data-weather-control="fishing"] .options { max-height:calc(100dvh - 123px); }
+}
+@media (pointer:coarse) {
+  .range input { height:44px; }
+  .setting select { min-height:44px; }
+}

@@ -463,3 +463,5 @@
 @media (hover: none) and (pointer: coarse) {
   .panel[data-fishing-live="true"] .header button[data-beach-lock] { display: none; }
 }
+
+.panel button.inspectShop { min-height:44px; margin:4px 0 10px; border:1px solid #8be1cc60; color:#b5f1df; border-radius:12px; }

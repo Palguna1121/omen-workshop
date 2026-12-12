@@ -54,3 +54,61 @@ export function playShore(player: Point, quiet: boolean) {
     window.setTimeout(() => bed.disconnect(), 120);
   };
 }
+
+const weatherNoise = new WeakMap<AudioContext, AudioBuffer>();
+function rainNoise(ctx: AudioContext) {
+  const old = weatherNoise.get(ctx);
+  if (old) return old;
+  const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+  const values = buffer.getChannelData(0);
+  for (let i = 0; i < values.length; i++) values[i] = Math.random() * 2 - 1;
+  weatherNoise.set(ctx, buffer);
+  return buffer;
+}
+
+export function playWeather(mode: import("./weather").WeatherMode, quiet: boolean) {
+  const a = audio();
+  if (!a || mode === "clear") return;
+  const { ctx, buses } = a;
+  const rain = ctx.createBufferSource();
+  rain.buffer = rainNoise(ctx);
+  rain.loop = true;
+  const filter = ctx.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.frequency.value = mode === "storm" ? 920 : 1450;
+  filter.Q.value = 0.42;
+  const level = ctx.createGain();
+  const now = ctx.currentTime;
+  level.gain.setValueAtTime(0, now);
+  level.gain.setTargetAtTime((mode === "storm" ? 0.19 : 0.11) * (quiet ? 0.40 : 1), now, 0.23);
+  rain.connect(filter).connect(level).connect(buses.ambient);
+  rain.start();
+  return () => {
+    const end = ctx.currentTime + 0.26;
+    level.gain.setTargetAtTime(0, ctx.currentTime, 0.055);
+    rain.stop(end);
+    rain.onended = () => { filter.disconnect(); level.disconnect(); };
+  };
+}
+
+/** Gentle distant surf-thunder, synthesized in the same muted ambient bus. */
+export function thunderCue() {
+  const a = audio();
+  if (!a) return;
+  const { ctx, buses } = a;
+  const source = ctx.createBufferSource();
+  source.buffer = rainNoise(ctx);
+  const low = ctx.createBiquadFilter();
+  low.type = "lowpass";
+  const level = ctx.createGain();
+  const now = ctx.currentTime + 0.33;
+  low.frequency.setValueAtTime(170, now);
+  low.frequency.exponentialRampToValueAtTime(55, now + 1.5);
+  level.gain.setValueAtTime(0.0001, now);
+  level.gain.linearRampToValueAtTime(0.22, now + 0.2);
+  level.gain.exponentialRampToValueAtTime(0.001, now + 1.6);
+  source.connect(low).connect(level).connect(buses.ambient);
+  source.start(now);
+  source.stop(now + 1.7);
+  source.onended = () => { low.disconnect(); level.disconnect(); };
+}

@@ -1,8 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { useThree } from "@react-three/fiber";
 import type { Group } from "three";
-import { spots } from "./config";
-import { Interactable } from "./interaction/Interactable";
+import { InteractionMarkerPosition } from "./interaction/Interactable";
 import { Atmosphere } from "./world/Atmosphere";
 import { applyMaterialBudget } from "./world/budgetMaterials";
 import { useRenderProfile } from "./world/renderProfile";
@@ -59,9 +58,7 @@ export function World() {
         <Creatures />
       </group>
       <Hotspots />
-      {spots.map((spot) => (
-        <Interactable key={spot.id} spot={spot} />
-      ))}
+      <InteractionMarkerPosition />
     </>
   );
 }

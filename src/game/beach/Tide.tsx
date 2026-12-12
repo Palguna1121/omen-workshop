@@ -1,92 +1,14 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { AdditiveBlending, BackSide, BufferGeometry, DoubleSide, Float32BufferAttribute, type ShaderMaterial } from "three";
+import { AdditiveBlending, BackSide, BufferGeometry, DoubleSide, Float32BufferAttribute, MathUtils, type LineSegments, type ShaderMaterial } from "three";
+import { gullGeometry, gullFragment, gullVertex } from "./gulls";
+import { seaLevel } from "./coastline";
 import { fire } from "./navigation";
-
-// Single-pass sky and water: no reflection camera, shadow maps, post or HDRIs.
-const skyVertex = /* glsl */ `
-  varying vec3 dir;
-  void main(){
-    dir = position;
-    gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.)).xyww;
-  }
-`;
-
-const hash = /* glsl */ `
-  float hash(vec2 p) {
-    vec3 p3 = fract(p.xyx * .1031);
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.x + p3.y) * p3.z);
-  }
-`;
-
-const skyFragment = /* glsl */ `
-  varying vec3 dir;
-  ${hash}
-  void main(){
-    vec3 d = normalize(dir);
-    float h = max(d.y, 0.);
-    float r = distance(d.xy, vec2(.101, .083)) + step(0., d.z);
-    vec3 sky = mix(vec3(.985,.391,.177), vec3(.676,.134,.295), smoothstep(.006, .158, h));
-    sky = mix(sky, vec3(.136,.047,.285), smoothstep(.10, .28, h));
-    sky = mix(sky, vec3(.028,.017,.132), smoothstep(.22, .43, h));
-    sky += vec3(.63,.31,.08) * exp(-7.7 * r);
-    sky = mix(sky, vec3(1.,.93,.55), 1. - smoothstep(.056,.0575,r));
-    float w = h + .008 * sin(d.x * 17.) + .01 * sin(d.x * 5.);
-    float haze = smoothstep(.010,.017,abs(w - .048));
-    float cloud = max(1. - haze, 1. - smoothstep(.002, .005,abs(w - .075)));
-    cloud *= smoothstep(.2, .82, sin(d.x * 10. + .36));
-    sky = mix(sky, vec3(1.,.529,.25), cloud * .61);
-    vec2 stars = vec2(d.x * 71., d.y * 65.);
-    float glitter = step(.874, hash(floor(stars))) * (1. - smoothstep(.028,.085,length(fract(stars)-.5)));
-    sky += glitter * smoothstep(.14,.34,h) * vec3(.71,.73,1.);
-    gl_FragColor = vec4(sky, 1.);
-    #include <colorspace_fragment>
-  }
-`;
-
-const waterVertex = /* glsl */ `
-  varying vec3 world;
-  void main(){
-    world = (modelMatrix * vec4(position, 1.)).xyz;
-    gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.);
-  }
-`;
-
-const waterFragment = /* glsl */ `
-  uniform float time;
-  varying vec3 world;
-  ${hash}
-  void main(){
-    vec3 ray = normalize(world - cameraPosition);
-    float x = world.x, z = world.z;
-    float h = max(0., -ray.y);
-    float roll = sin(x*.84 + time*.59) * .13 + sin(x*2.3 + z*.6 + time*.3) * .063;
-    float shore = min(z, min(10.65-z, 12.58-abs(x)));
-    float nearShore = smoothstep(-10., -3.15, shore);
-    vec3 col = mix(vec3(.44,.21,.34), vec3(.075,.139,.313), smoothstep(.032,.174,h));
-    col = mix(col, vec3(.035,.233,.327), smoothstep(.16,.39,h));
-    col = mix(col, vec3(.072,.477,.437), nearShore);
-    // Long broken glints run from the sun to the player, not along a fixed
-    // patch on the water when the camera tracks the pier.
-    vec2 cells = vec2(x * 1.4 + time*.36, (z + roll - time*.42) * 7.7);
-    float n = hash(floor(cells));
-    float jitter = .27 * (n - .5);
-    float sun = abs(ray.x - .101 + jitter * .62) + step(0.,ray.z);
-    float bloom = 1. - smoothstep(.018,.19,sun);
-    col = mix(col, vec3(.946,.306,.241), bloom * .77);
-    float streak = (1. - smoothstep(.021,.073,sun)) * smoothstep(.36,.91,n);
-    col = mix(col, vec3(1.,.856,.442), streak);
-    float seam = fract((z + roll - time*.46) * 1.27);
-    float ripple = (1. - smoothstep(.01,.079,seam)) * smoothstep(.17,.86, n);
-    col += ripple * vec3(.124,.257,.258);
-    float shoal = shore + roll * 1.18 + sin(x*.55 + time*.75)*.1;
-    float foam = smoothstep(-3.76,-3.01,shoal) + smoothstep(.82,1.,sin(shoal * 8. - time*2.)) * nearShore * .42;
-    col = mix(col, vec3(.55,.935,.813), min(foam, .92));
-    gl_FragColor = vec4(col,1.);
-    #include <colorspace_fragment>
-  }
-`;
+import {
+  defaultWind, lightningAt, skyFragment, skyVertex, waterFragment, waterVertex,
+  weatherAmount, windAmount, windMap, type WaveDetail,
+} from "./ocean";
+import type { WeatherMode } from "./weather";
 
 function flameGeometry() {
   const p: number[] = [], rgb: number[] = [];
@@ -164,30 +86,143 @@ function embers() {
   return new BufferGeometry().setAttribute("position", new Float32BufferAttribute(xyz, 3));
 }
 
-export function Tide({ reduced, particles }: { reduced: boolean; particles: boolean }) {
+// Two endpoints per drop, falling in a wrapped volume around the camera.
+// The GPU reads immutable seeds: no CPU particle system, no full-screen pass.
+function rainfall(low: boolean) {
+  const count = low ? 1250 : 2860;
+  const seeds = new Float32Array(count * 6);
+  let seed = 9134;
+  const rand = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
+  for (let i = 0; i < count; i++) {
+    const x = rand(), y = 0.001 + rand(), z = rand();
+    const base = i * 6;
+    seeds[base] = seeds[base+3] = x;
+    seeds[base+1] = y;
+    seeds[base+4] = -y;
+    seeds[base+2] = seeds[base+5] = z;
+  }
+  return new BufferGeometry().setAttribute("position",new Float32BufferAttribute(seeds,3));
+}
+const rainVertex = /* glsl */ `
+  uniform float time;
+  uniform float overcast;
+  uniform float windStrength;
+  uniform float flash;
+  varying float opacity;
+  void main(){
+    float tail = step(position.y,0.);
+    float speed = .82 + .44*position.z;
+    float age = fract(abs(position.y) + time*speed);
+    float gust = 1.+2.*(windStrength-${defaultWind});
+    vec2 p = position.xz*30.+vec2(-2.52,1.16)*age*(.74+.58*overcast)*gust;
+    p = mod(p-cameraPosition.xz+15.,30.)-15.;
+    vec3 offset = vec3(p.x, 10.8 - 11.2*age - cameraPosition.y,p.y);
+    vec3 view = mat3(viewMatrix)*offset;
+    float depth = -view.z;
+    float strength = smoothstep(1.65,4.8,depth) * (1.-smoothstep(10.,15.,depth));
+    opacity = strength*overcast*(.29+.23*position.x+.11*flash)*mix(1.,.16,tail);
+    // Wind stretches the head-to-tail vector; depth testing hides streaks
+    // behind the canopy, the player and the water's surface.
+    view.xy += tail * vec2((.12+.36*overcast)*gust,1.) * speed * (.12+.21*overcast);
+    gl_Position = projectionMatrix*vec4(view,1.);
+  }
+`;
+
+const rainFragment = /* glsl */ `
+  varying float opacity;
+  void main(){ gl_FragColor = vec4(.715,.854,.951,opacity); }
+`;
+
+type TideProps = {
+  reduced: boolean;
+  particles: boolean;
+  low?: boolean;
+  weather?: WeatherMode;
+  windStrength?: number;
+  waveDetail?: WaveDetail;
+  onThunder?: () => void;
+};
+
+const grids = {
+  low: [72, 88], normal: [128, 144], high: [160, 184],
+} as const;
+
+export function Tide({
+  reduced, particles, low = false, weather = "clear", onThunder,
+  windStrength = defaultWind, waveDetail = low ? "low" : "normal",
+}: TideProps) {
+  const lightSea = waveDetail === "low";
+  const wind = useMemo(() => windMap(lightSea), [lightSea]);
+  useEffect(() => () => wind.dispose(), [wind]);
+  const skyDefines = useMemo(() => ({ LIGHT_COAST: low }), [low]);
+  const seaDefines = useMemo(() => ({ LIGHT_COAST: lightSea, FINE_SURF: waveDetail === "high" }), [lightSea, waveDetail]);
   const uniforms = useMemo(() => ({ time: { value: 0 } }), []);
+  const seaUniforms = useMemo(() => ({
+    ...uniforms, wind: { value: wind }, overcast: { value: 0 }, flash: { value: 0 },
+    flowTime: { value: 0 }, windStrength: { value: defaultWind },
+  }), [uniforms, wind]);
+  const drift = useRef({
+    time: 0, flow: 0, wind: windAmount(windStrength), cover: weatherAmount(weather),
+    pulse: 0, lastThunder: -Infinity,
+  });
+  const rain = useRef<LineSegments<BufferGeometry, ShaderMaterial>>(null);
+  const drops = useMemo(() => rainfall(low), [low]);
+  useEffect(() => () => drops.dispose(), [drops]);
+  const sky = useRef<ShaderMaterial>(null);
   const water = useRef<ShaderMaterial>(null);
+  const flock = useRef<ShaderMaterial>(null);
+  const gulls = useMemo(() => gullGeometry(low ? 4 : 6), [low]);
+  useEffect(() => () => gulls.dispose(), [gulls]);
   const firelight = useRef<ShaderMaterial>(null);
   const particlesMat = useRef<ShaderMaterial>(null);
   const flames = useMemo(() => flameGeometry(), []);
   const sparks = useMemo(() => embers(), []);
   useEffect(() => () => { flames.dispose(); sparks.dispose(); }, [flames, sparks]);
   useFrame((_, dt) => {
-    if (reduced) return;
-    const time = (water.current?.uniforms.time.value ?? 0) + Math.min(dt, 0.1);
-    if (water.current) water.current.uniforms.time.value = time;
+    const state = drift.current;
+    const step = Math.min(dt, 0.09);
+    state.wind = MathUtils.damp(state.wind, windAmount(windStrength), 1.6, step);
+    if (!reduced) {
+      state.time += step;
+      // Integrate travel instead of multiplying elapsed time by a changing
+      // speed. A late slider change must not make the whole ocean jump.
+      state.flow += step * (1 + 1.4 * (state.wind - defaultWind));
+    }
+    const time = state.time;
+    state.cover = MathUtils.damp(state.cover, weatherAmount(weather), 1.6, step);
+    const flash = !reduced && weather === "storm" ? lightningAt(time)*MathUtils.smoothstep(state.cover, .64, .95) : 0;
+    if (flash > .35 && state.pulse <= .35 && time - state.lastThunder >= 7) {
+      state.lastThunder = time;
+      onThunder?.();
+    }
+    state.pulse = flash;
+    if (rain.current) rain.current.visible = state.cover > .02;
+    for (const material of [sky.current, water.current, rain.current?.material, flock.current]) {
+      if (!material) continue;
+      material.uniforms.time.value = time;
+      material.uniforms.windStrength.value = state.wind;
+      material.uniforms.flowTime.value = state.flow;
+      material.uniforms.overcast.value = state.cover;
+      material.uniforms.flash.value = flash;
+    }
     if (firelight.current) firelight.current.uniforms.time.value = time;
     if (particlesMat.current) particlesMat.current.uniforms.time.value = time;
   });
   return <>
     <mesh renderOrder={20} frustumCulled={false}>
       <sphereGeometry args={[135, 28, 14]} />
-      <shaderMaterial side={BackSide} depthWrite={false} vertexShader={skyVertex} fragmentShader={skyFragment} />
+      <shaderMaterial key={String(low)} ref={sky} uniforms={seaUniforms} defines={skyDefines} side={BackSide} depthWrite={false} vertexShader={skyVertex} fragmentShader={skyFragment} />
     </mesh>
-    <mesh position={[0, -0.29, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={8}>
-      <planeGeometry args={[300, 300]} />
-      <shaderMaterial ref={water} uniforms={uniforms} vertexShader={waterVertex} fragmentShader={waterFragment} />
+    {!reduced && <mesh name="bay-gulls" geometry={gulls} frustumCulled={false}>
+      <shaderMaterial ref={flock} uniforms={seaUniforms} side={DoubleSide} vertexShader={gullVertex} fragmentShader={gullFragment} />
+    </mesh>}
+    <mesh position={[0, seaLevel, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={8}>
+      <planeGeometry args={[300, 300, ...grids[waveDetail]]} />
+      <shaderMaterial key={waveDetail} ref={water} uniforms={seaUniforms} defines={seaDefines} vertexShader={waterVertex} fragmentShader={waterFragment} />
     </mesh>
+    <lineSegments ref={rain} geometry={drops} visible={false} frustumCulled={false} renderOrder={12}>
+      <shaderMaterial transparent depthWrite={false} uniforms={seaUniforms} vertexShader={rainVertex} fragmentShader={rainFragment} />
+    </lineSegments>
     <group position={[fire.x, 0.34, fire.z]}>
       <mesh geometry={flames}>
         <shaderMaterial ref={firelight} side={DoubleSide} vertexColors uniforms={uniforms} vertexShader={flameVertex} fragmentShader={flameFragment} />

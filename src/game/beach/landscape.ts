@@ -4,6 +4,8 @@ import {
 } from "three";
 import { destinations, fire, shore } from "./navigation";
 import { spots } from "./spots";
+import { buildKiosk } from "./kiosk";
+import { sandEdge, sandSlope } from "./coastline";
 
 type XYZ = [number, number, number];
 const turn = Math.PI * 2;
@@ -89,6 +91,7 @@ class Batch {
     const geom = new BufferGeometry();
     geom.setAttribute("position", new Float32BufferAttribute(this.xyz, 3));
     geom.setAttribute("color", new Float32BufferAttribute(this.rgb, 3));
+    geom.computeVertexNormals();
     geom.computeBoundingSphere();
     for (const shape of [this.log, this.tip, this.boxShape, this.stone, this.spindle]) shape.dispose();
     return geom;
@@ -107,14 +110,12 @@ function sand() {
   const geometry = new PlaneGeometry(38, 20, 114, 68).rotateX(-Math.PI / 2).translate(0, 0, 5);
   const points = geometry.getAttribute("position");
   const color = new Color();
-  const sand = new Color("#d28d7e"), shade = new Color("#664367"), wet = new Color("#ad6e84");
+  const sand = new Color("#b99577"), shade = new Color("#605970"), wet = new Color("#777184");
   const warm = new Color("#ffa255"), light = new Color("#ffc577"), dark = new Color("#5d3656");
   const rgb = [];
   for (let i = 0; i < points.count; i++) {
     const x = points.getX(i), z = points.getZ(i);
-    const edge = Math.min(0, z - shore - 0.15 * Math.cos(x * 1.6) - 0.16,
-      13.34 - z + 0.31 * Math.cos(x), 15.26 - Math.abs(x) + 0.37 * Math.sin(z));
-    points.setY(i, Math.min(0, edge * 0.53));
+    points.setY(i, Math.min(0, sandEdge(x, z) * sandSlope));
     color.copy(sand).lerp(shade, Math.min(1, 0.29 + 0.006 * x ** 2 + 0.008 * z ** 2));
     color.lerp(wet, Math.min(1, Math.max(0, (shore - z + 1.5) * 0.72)));
     const shopDistance = (x + 4.35) ** 2 * 0.4 + (z - 0.8) ** 2;
@@ -172,12 +173,18 @@ function lamp(b: Batch, x: number, y: number, z: number, r = 0.17) {
 
 function pier() {
   const b = new Batch();
-  const planks = ["#b97761", "#985a59", "#b7715c", "#ae685a", "#9f5c52"];
+  const planks = ["#9c7867", "#876357", "#ae8b72", "#99705b", "#927467"];
   for (let i = 0; i < 21; i++) {
     const z = -2.56 - i * 0.36;
     b.box(planks[i % 5], [0, -0.032, z], [2.87 + 0.055 * Math.sin(i * 2.35), 0.13, 0.345]);
     for (const s of sides) {
-      b.box(timber, [s * 1.03, 0.036, z], [0.05, 0.008, 0.05]);
+      b.post("#45303a", [s * 1.03, 0.038, z], 0.023, 0.01);
+      b.post("#c69d77", [s * 1.03, 0.044, z], 0.013, 0.007);
+      if ((i + (s === 1 ? 5 : 0)) % 6 === 0) {
+        const x = s * (0.38 + 0.3 * Math.sin(i * 7));
+        b.rock("#805747", [x, 0.0335, z + 0.027], [0.16, 0.008, 0.047], [0, 0.2, 0]);
+        b.rock("#634840", [x + 0.02, 0.039, z + 0.024], [0.073, 0.006, 0.024], [0, 0.2, 0]);
+      }
       if (i % 2) b.box("#da8a67", [s * 0.73, 0.035, z - 0.124], [0.9, 0.011, 0.016]);
     }
   }
@@ -276,73 +283,8 @@ function satelliteSpots() {
   return b.finish();
 }
 
-function vendor(b: Batch, x: number, z: number) {
-  b.rock("#218987", [x, 1.04, z], [0.44, 0.59, 0.33]);
-  b.box("#fcc170", [x, 1.24, z + 0.32], [0.26, 0.36, 0.04]);
-  b.rock("#352337", [x, 1.62, z - 0.06], [0.43, 0.46, 0.42]);
-  b.rock("#f7a46e", [x, 1.62, z + 0.12], [0.4, 0.41, 0.36]);
-  for (const side of sides) {
-    b.rock(ink, [x + 0.144 * side, 1.64, z + 0.42], [0.038, 0.07, 0.041]);
-    b.rock("#e77762", [x + 0.206 * side, 1.56, z + 0.395], [0.068, 0.04, 0.03]);
-    b.pole("#38a299", [x + side * 0.26, 1.21, z + 0.11], [x + side * 0.41, 1.02, z + 0.55], 0.118);
-    b.rock("#ffc488", [x + side * 0.4, 1.01, z + 0.59], [0.123, 0.118, 0.15]);
-  }
-  b.cone("#e89847", [x, 2.01, z], 0.68, 0.35);
-  b.post("#ffcf72", [x, 1.865, z], 0.69, 0.047);
-  b.cone("#ffbb58", [x, 2.046, z], 0.505, 0.287);
-  b.post("#c25455", [x, 2.123, z], 0.235, 0.068);
-  b.gem("#ffc86e", [x, 2.204, z], [0.048, 0.045, 0.046]);
-}
-
 function shop() {
-  const b = new Batch();
-  const x = destinations.shop.x;
-  b.box(timber, [x, 0.16, -0.5], [3.67, 0.32, 2.2]);
-  b.box(ink, [x, 1.13, -1.57], [3.61, 2.16, 0.13]);
-  for (let i = 0; i < 9; i++) b.box(i % 2 ? "#914855" : "#844250", [x + (i - 4) * 0.4, 0.46, 0.59], [0.38, 0.86, 0.21]);
-  for (const y of [0.13, 0.91]) b.box("#f0995c", [x, y, 0.62], [3.76, 0.104, 0.42]);
-  for (let i = 0; i < 6; i++) b.box(beam, [x + (i - 2.5) * 0.61, 1.23, -1.47], [0.57, 1.95, 0.1]);
-  for (const side of sides) {
-    const tx = x + side * 1.69;
-    for (const z of [0.44, -1.42]) b.post("#603246", [tx, 1.37, z], 0.095, 2.74);
-    lamp(b, tx + side * 0.16, 1.94, 0.75, 0.195);
-    b.post(ink, [tx + side * 0.16, 2.38, 0.75], 0.024, 0.41);
-    b.box("#233451", [x, 2.8, -0.48 + side * 0.72], [4.38, 0.21, 1.58], [side * 0.4, 0, 0]);
-  }
-  b.box("#ffcc75", [x, 3.19, -0.49], [4.52, 0.136, 0.21]);
-  for (let i = 0; i < 11; i++) {
-    const dx = x + (i - 5) * 0.388;
-    const c = i % 2 ? "#1b7b87" : "#259299";
-    b.box(c, [dx, 2.914, 0.32], [0.38, 0.052, 1.6], [0.4, 0, 0]);
-    b.box(c, [dx, 2.476, 1.04], [0.38, 0.192, 0.069]);
-    b.tri(c, [dx - 0.19, 2.39, 1.075], [dx + 0.19, 2.39, 1.075], [dx, 2.29, 1.075]);
-    b.box("#f3b969", [dx, 2.51, 1.076], [0.38, 0.036, 0.014]);
-  }
-  // Shop crest: carved golden fish on a deep-blue oval.
-  b.rock("#223352", [x, 2.96, 0.84], [0.96, 0.54, 0.14]);
-  b.rock("#ffcc74", [x + 0.06, 2.96, 1], [0.49, 0.227, 0.07]);
-  b.tri("#f29356", [x - 0.62, 2.7, 1], [x - 0.62, 3.21, 1], [x - 0.26, 2.96, 1]);
-  b.rock(ink, [x + 0.31, 3.02, 1.047], [0.045, 0.044, 0.042]);
-  vendor(b, x, 0.13);
-  for (const sign of sides) {
-    for (let i = 0; i < 4; i++) {
-      const px = x + sign * (0.87 + i * 0.16);
-      const py = 1.13 + 0.03 * Math.sin(i);
-      b.post(sign === 1 ? "#78d8bc" : "#fc7062", [px, py, 0.6], 0.077, 0.28);
-      b.post(cream, [px, py + 0.15, 0.6], 0.081, 0.05);
-    }
-    b.box(timber, [x + sign * 1.1, 1.025, 0.76], [0.72, 0.15, 0.08]);
-  }
-  b.post("#704451", [x - 1.8, 0.37, 0.76], 0.37, 0.76);
-  for (const y of [0.1, 0.64]) b.post("#349297", [x - 1.8, y, 0.76], 0.378, 0.085);
-  for (let i = 0; i < 3; i++) {
-    const tail: XYZ = [x - 1.87 + i * 0.105, 0.63, 0.83];
-    const head: XYZ = [x - 3.47 + i * 0.53, 2.47 + 0.22 * i, 0.86];
-    b.pole(["#ffaf56", "#67b8cf", "#d272ad"][i], tail, head, 0.032);
-    b.pole(cream, head, [head[0], head[1] - 0.65, head[2]], 0.007);
-    b.gem("#ec525f", [head[0], head[1] - 0.7, head[2]], [0.057, 0.125, 0.057]);
-  }
-  return b.finish();
+  return buildKiosk(destinations.shop.x);
 }
 
 function camp() {
@@ -433,55 +375,144 @@ function coast() {
 function horizon() {
   const b = new Batch();
   const random = rng(7021);
-  // Layered, faceted volcanic silhouettes leave a channel for the setting sun.
+  // Splintered volcanic headlands: cooler silhouettes first, warm mist only
+  // through the sunset gap. Fine seams share the original horizon batch.
   for (const side of sides) {
-    for (let i = 0; i < 18; i++) {
-      const x = (i * 4.6 + 9.5) * side + 8;
-      const y = (0.16 + random() * 0.74) * Math.min(i + 1.7, 8);
-      b.rock(i % 2 ? "#ad567d" : "#bf637d", [x, -0.6, -61 + random() * 5], [4.5 + random() * 6, y, 6]);
+    for (let i = 0; i < 15; i++) {
+      const x = (i * 4.6 + 10.6) * side + 6;
+      const y = (.20 + random() * .62) * Math.min(i + 1.7, 7);
+      const z = -65 + random() * 5;
+      b.rock(i % 2 ? "#735c72" : "#76657b", [x, -0.68, z], [4.5 + random() * 6, y, 6], [.04, i * 1.2, .035]);
     }
   }
   for (const side of sides) {
-    const x = side * 18;
-    b.rock("#624067", [x, -0.48, -31], [8.3, 2.78, 4.2]);
-    b.rock("#754571", [x + side * 6, -1.47, -32], [8, 5.62, 4.1]);
-    b.rock("#714365", [x + side * 8, -1.47, -31], [9.2, 3.85, 4.1]);
-    for (let i = 0; i < 10; i++) {
-      b.cone("#543b62", [x + i * 0.92 - 4, 2.23, -29 - random()], 0.78, 1.2 + random() * 2.1);
+    const q = side * 19.5;
+    b.rock("#384a65", [q, -.63, -31], [8.65, 2.63, 4.38], [0,side * .22,0]);
+    b.rock("#465971", [q + side * 4.2, -.08, -31.7], [7.92, 3.26, 4.1], [.17,side * .23,side * .18]);
+    for (let i = 0; i < 12; i++) {
+      const u = i / 11;
+      const x = q + (u - .5) * 14;
+      const depth = .58 + random() * .89;
+      const y = .62 + (Math.sin(Math.PI * u) ** 1.6) * (1.6 + random() * 2.6);
+      const z = -29.83 - random() * 2;
+      const lean = side * (.18 + random() * .16);
+      b.rock(i % 2 ? "#48576d" : "#35475f", [x, y * .32,z], [1.19, y,depth], [.07, i * 1.36,lean]);
+      b.rock(i % 2 ? "#637287" : "#536379", [x + .13,y * .06,z + depth * .64], [1.19,.12 + random() * .14,.34], [0,.11,lean * .47]);
+      if (i % 3 === 0) b.rock("#677685", [x - .48,-.245,z + depth], [1.13,.34,.71], [0,.52,.12]);
     }
   }
   // Striped lighthouse on the headland, a single lit cabin and roof.
   const x = 13;
-  b.rock("#54436b", [x, -0.35, -26], [3.08, 1.33, 3]);
+  b.rock("#4e5c6b", [x, -0.41, -26], [3.08, 1.27, 3]);
+  for (let i = 0; i < 7; i++) {
+    const a = .54 * i;
+    b.rock(i % 2 ? "#5b6c7c" : "#485767", [x + 2.12 * Math.cos(a), -.35, -26 + 2.07 * Math.sin(a)],
+      [1.26, .38 + random() * .45, .79], [.13, a, .06]);
+  }
   for (let i = 0; i < 4; i++) b.post(i % 2 ? "#ae526d" : "#ffc298", [x, 1.16 + i * 0.75, -26], 0.73 - i * 0.042, 0.78);
   b.post(ink, [x, 3.89, -26], 0.83, 0.21);
   b.post(cream, [x, 4.3, -26], 0.49, 0.63);
   b.cone("#cb5064", [x, 4.98, -26], 0.852, 0.76);
   for (const sign of sides) b.post(ink, [x + sign * 0.45, 4.26, -25.76], 0.051, 0.68);
-  // Gull silhouettes against the sun.
-  for (let i = 0; i < 5; i++) {
-    const px = -4.9 + i * 1.35;
-    const py = 4.19 + 0.49 * Math.sin(i * 1.93) + i * 0.34;
-    for (const side of sides) {
-      b.tri("#74425d", [px, py, -28], [px + side * 0.21, py + 0.23, -28], [px + side * 0.58, py + 0.18, -28]);
-    }
-  }
   return b.finish();
 }
 
-function sailboat() {
+export const BAY_BOAT_X = -7.58;
+export const BAY_BOAT_Z = -16;
+
+export function sailboat() {
   const b = new Batch();
-  // A small traditional sailboat.
-  const u = -7.58;
-  b.rock("#6b3751", [u, -0.14, -16], [1.88, 0.42, 0.64]);
-  b.box("#ffa267", [u, 0.11, -16], [3.26, 0.114, 0.58]);
-  b.post(ink, [u, 1.57, -16.1], 0.051, 3.28);
-  b.tri("#ffca8e", [u - 0.08, 3.04, -16], [u - 0.08, 0.58, -16], [u - 1.62, 0.46, -16]);
-  b.tri("#e67368", [u + 0.09, 2.58, -16], [u + 0.08, 0.53, -16], [u + 1.33, 0.51, -16]);
-  b.tri("#9a4f76", [u, 3.24, -16], [u, 2.91, -16], [u + 0.61, 3.12, -16]);
-  b.pole(cream, [u - 1.31, 0.02, -15.82], [u - 1.31, -0.12, -15], 0.026);
-  b.pole(cream, [u + 1.31, 0.02, -15.82], [u + 1.31, -0.12, -15], 0.026);
-  b.pole(beam, [u - 1.41, -0.14, -15], [u + 1.41, -0.14, -15], 0.078);
+  // A light timber jukung: taper at both stems, open ribs, planked skin,
+  // fitted gunwale, carved bow and balancing bamboo float.
+  const ribs = 18;
+  const width = (u: number) => .49*(.024+.976*Math.pow(Math.max(0,1-u*u),.72));
+  const sheer = (u: number) => .214 + .27*Math.abs(u)**3 + .077*Math.max(0,u);
+  const hull = (u: number, side: number, layer: number, inset = 0): XYZ => [
+    1.83*u + .047*Math.sin(u*2.8), -.283 + (sheer(u)+.283)*layer + .29*Math.abs(u)**4*(1-layer)+inset,
+    side*Math.max(.003,width(u)*(.15+.85*Math.sin(layer*1.57))-inset*.68),
+  ];
+  const plankTones = ["#44303b","#68443e","#915a48","#ac6b49","#bc8b60"];
+  for (const side of sides) {
+    for (let i=0; i<ribs; i++) {
+      const u = 2*i/ribs-1, v = 2*(i+1)/ribs-1;
+      for (let row=0; row<5; row++) {
+        const k = row/5, h = (row+1)/5;
+        const color = plankTones[row];
+        const p = hull(u,side,k), q = hull(v,side,k);
+        const r = hull(u,side,h), t = hull(v,side,h);
+        // Double-sided material also reads as an open, ribbed interior.
+        if (side === 1) { b.tri(color,p,q,r); b.tri(color,q,t,r); }
+        else { b.tri(color,p,r,q); b.tri(color,q,r,t); }
+        if (row===4) b.pole("#e1aa70",r,t,.029);
+        if (row===2) b.pole("#7d4d40",r,t,.011);
+      }
+    }
+    for (let n=-4; n<=4; n++) {
+      const u = n*.179;
+      b.pole("#7e513e",hull(u,side,.45,.019), hull(u,side,.98,.018),.023);
+      b.pole("#5f3e37",hull(u,side,.18,.021), hull(u,side,.45,.019),.018);
+    }
+    for (const u of [-.89,.89]) b.pole("#e2ae71",hull(u,side,.28),hull(u,side,1.04),.026);
+  }
+  for (let i=0; i<ribs; i++) {
+    const u=2*i/ribs-1, v=2*(i+1)/ribs-1;
+    const [a,c] = [hull(u,-1,0),hull(u,1,0)];
+    const [d,e] = [hull(v,-1,0),hull(v,1,0)];
+    b.tri("#44303b",a,c,d); b.tri("#44303b",d,c,e);
+  }
+  for (let i=-2; i<=2; i++) b.box(i%2 ? "#83523e":"#ae7d53",[0,-.062,i*.091],[2.34,.047,.086]);
+  for (const u of [-.59,.11,.6]) {
+    const [x,y,z] = hull(u,1,.78,.02);
+    b.box("#b98253",[x,y,0],[.186,.061,2*z+.017],[0,0,.012]);
+    for (const side of sides) b.post("#d0a26b",[x,y+.034,side*z*.85],.017,.01);
+  }
+  for (const side of sides) {
+    const x = side*1.02;
+    b.pole("#d3a06e",[x,.26,-.34],[x,.21,.62],.036);
+    b.pole("#bc8456",[x,.21,.62],[x,-.092,1.08],.032);
+    for (let k=0; k<4; k++) {
+      b.post("#c4aa78",[x+.018*k,.218,.425+(k%2)*.033],.047,.012,[Math.PI/2,0,0]);
+      b.post("#9f7853",[x+.013*k,-.097,1.08],.09,.01,[0,0,Math.PI/2]);
+    }
+  }
+  b.pole("#a08c5f",[-1.31,-.12,1.08],[1.30,-.12,1.08],.076);
+  b.pole("#af8f60",[1.24,-.12,1.08],[1.49,-.025,1.08],.049);
+  b.pole("#af8f60",[-1.36,-.068,1.08],[-1.23,-.12,1.08],.051);
+  b.pole("#835741",[-1.67,.36,-.036],[-1.37,.49,-.036],.03); // tiller
+  b.box("#684943",[-1.71,.02,-.037],[.23,.50,.049],[0,0,-.24]); // rudder
+  for (const x of [-1.29,1.16]) b.post("#76483d",[x,.333,-.19],.046,.22);
+  lamp(b,.93,.40,.225,.077);
+  b.pole("#9d7450",[.28,.25,-.13],[1.17,.35,.12],.025); // stowed oar
+  b.box("#b08258",[1.24,.372,.145],[.27,.043,.144],[0,-.29,.08]);
+  b.post("#624437",[-1.98,.35,0],.047,.02,[0,0,Math.PI/2]); // eye at stem
+
+  const mastZ = -.095;
+  b.pole("#956745",[-.16,.077,mastZ],[-.07,3.09,mastZ],.041);
+  b.pole("#4f3540",[-.14,.38,mastZ],[-.11,.97,mastZ],.052);
+  b.pole("#7c5840",[-.12,.61,mastZ],[-1.59,.61,-.002],.027);
+  for (const [x,z] of [[1.74,0],[-1.6,-.07],[-.61,.44],[-.61,-.44]])
+    b.pole("#d0ae7e",[-.079,2.94,mastZ],[x,.28,z],.009);
+  for (const side of sides) {
+    const high = side < 0 ? 2.87 : 2.39, foot = side < 0 ? .61 : .69;
+    const dx = side < 0 ? 1.53 : 1.67, dy = side < 0 ? 0 : -.20;
+    const cloth = side < 0 ? ["#eee0b7","#e3c99f"] : ["#bd7969","#ca8775"];
+    const divisions = 12;
+    function panel(u: number, v: number): XYZ {
+      return [-.095+side*(.021+dx*u),foot+dy*u+(high-foot)*(1-u)*v,
+        mastZ+.116*u+.248*Math.sin(u*Math.PI)*Math.sin(v*Math.PI*.81)];
+    }
+    for (let i=0; i<divisions; i++) {
+      const u=i/divisions,v=(i+1)/divisions;
+      for (let j=0;j<5;j++) {
+        const h=j/5,k=(j+1)/5;
+        const p=panel(u,h),q=panel(v,h),r=panel(u,k),w=panel(v,k);
+        b.tri(cloth[j%2],p,q,r);
+        if(i<divisions-1) b.tri(cloth[j%2],r,q,w);
+        if(j===0 || j===2 || j===4)
+          b.pole(side<0 ? "#d7bd96":"#a66557",j===4?r:p,j===4?w:q,.004);
+      }
+    }
+  }
   return b.finish();
 }
 

@@ -1,11 +1,13 @@
 import { useEffect, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import {
-  BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute,
-  Group, Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry, Vector3, type Object3D,
+  BoxGeometry, BufferGeometry, Color, ConeGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute,
+  Group, Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry, Vector3, type Material, type Object3D,
 } from "three";
 import { useGameStore } from "@/store/gameStore";
-import { AnglingRig } from "./anglingRig";
+import { fishBody } from "./fishBody";
+import { buildCrank, buildFloat, buildRod, enamel, tipDrop } from "./heroRod";
+import { AnglingRig, reelHeight } from "./anglingRig";
 import type { FishingPose, LiveFishing } from "./pose";
 import type { Bait, Fish, Rod } from "./angling";
 
@@ -36,27 +38,12 @@ function batch() {
       paint(new SphereGeometry(1, 10, 6).scale(...size).rotateZ(angle), color, pos);
     },
     finish() {
-      return new BufferGeometry().setAttribute("position", new Float32BufferAttribute(xyz, 3))
+      const g = new BufferGeometry().setAttribute("position", new Float32BufferAttribute(xyz, 3))
         .setAttribute("color", new Float32BufferAttribute(rgb, 3));
+      g.computeVertexNormals();
+      return g;
     },
   };
-}
-
-function handle(rod: Rod) {
-  const b = batch();
-  const tube = (r: number, len: number) => new CylinderGeometry(r, r, len, 9);
-  b.paint(tube(0.035, 0.396).rotateX(halfPi), "#5b3253", [0, 0, -0.045]);
-  for (const z of [-0.236, -0.178, -0.12, 0.09, 0.133]) b.paint(tube(0.04, 0.025).rotateX(halfPi), "#f9c377", [0, 0, z]);
-  b.paint(tube(0.092, 0.081).rotateZ(halfPi), rod.color, [0.047, -0.05, 0]);
-  b.paint(tube(0.069, 0.1).rotateZ(halfPi), "#472450", [0.047, -0.05, 0]);
-  b.paint(tube(0.036, 0.12).rotateZ(halfPi), "#ffd78f", [0.047, -0.05, 0]);
-  const petals = { bambu: 2, karang: 3, angin: 4, bulan: 5 }[rod.id];
-  for (let i = 0; i < petals; i++) {
-    const theta = -0.98 + i * (1.96 / (petals - 1));
-    const y = 0.073 * Math.cos(theta), z = 0.073 * Math.sin(theta) + 0.21;
-    b.paint(new ConeGeometry(0.039, 0.153, 5).rotateX(theta), i % 2 ? rod.color : "#ffce73", [0, y, z]);
-  }
-  return b.finish();
 }
 
 function lure(id: Bait["id"]) {
@@ -70,37 +57,6 @@ function lure(id: Bait["id"]) {
     b.paint(new BoxGeometry(0.104, 0.093, 0.119).rotateZ(0.33), "#ffbe51", [0, 0, 0]);
     b.sphere([0, 0.038, 0], [0.063, 0.047, 0.069], "#fff0b6", -0.18);
   }
-  return b.finish();
-}
-
-const palettes: Record<Fish["id"], [string, string]> = {
-  badut: ["#ff8236", "#fff3d0"], buntal: ["#bef53f", "#fff8a1"],
-  marlin: ["#279be9", "#9dfcff"], pari: ["#4585ee", "#78efff"],
-  koi: ["#be69ff", "#ffcbf1"], sungut: ["#8456f0", "#fff27d"],
-  kuda: ["#ffb138", "#fff2a4"], arwana: ["#feac36", "#ffe497"],
-  naga: ["#ee3140", "#ffb53e"], feniks: ["#ff4548", "#fff283"],
-};
-
-function fishBody(id: Fish["id"]) {
-  const b = batch();
-  const [main, accent] = palettes[id];
-  const high = id === "buntal" ? 0.265 : id === "marlin" ? 0.124 : 0.18;
-  b.sphere([0.29, 0, 0], [0.301, high, 0.137], main);
-  b.sphere([0.29, -high * 0.53, 0], [0.226, high * 0.5, 0.12], "#ffead3");
-  for (const sign of [-1, 1]) {
-    b.sphere([0.128, high * 0.27, sign * 0.108], [0.047, 0.047, 0.033], "#fffbdf");
-    b.sphere([0.115, high * 0.28, sign * 0.129], [0.03, 0.033, 0.022], "#221632");
-    b.sphere([0.614, sign * 0.067, 0], [0.131, 0.054, 0.037], accent, sign * 0.66);
-    b.sphere([0.364, -0.013, sign * 0.141], [0.113, 0.067, id === "pari" ? 0.172 : 0.038], accent, -0.42);
-    if (id === "badut" || id === "koi") b.sphere([0.245, 0, sign * 0.116], [0.052, high * 0.83, 0.034], accent, 0.15);
-  }
-  const spines = id === "buntal" || id === "naga" ? 6 : 3;
-  for (let i = 0; i < spines; i++) {
-    const x = 0.21 + i * 0.251 / (spines - 1);
-    b.paint(new ConeGeometry(0.052, id === "feniks" ? 0.31 : 0.145, 5).rotateZ(-0.48), accent, [x, high * 0.86, 0]);
-  }
-  if (id === "marlin") b.paint(new ConeGeometry(0.044, 0.21, 6).rotateZ(halfPi), accent, [-0.076, 0, 0]);
-  if (id === "sungut") b.sphere([0, 0.18, 0], [0.069, 0.069, 0.069], accent);
   return b.finish();
 }
 
@@ -143,30 +99,22 @@ function rodTube(sides: number, segments: number, radius: number, tip: number) {
   };
 }
 
-function buildTackle() {
+function buildTackle(low: boolean) {
   const stage = new Group();
   const mat = new MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: DoubleSide });
-  const shaftMat = mat.clone(), shadowMat = new MeshBasicMaterial({ color: "#21455d", toneMapped: false });
-  const part = (geometry: BufferGeometry, material = mat) => {
+  const rodFinish = enamel(), fishFinish = enamel(), shadowMat = new MeshBasicMaterial({ color: "#21455d", toneMapped: false });
+  const part = (geometry: BufferGeometry, material: Material = mat) => {
     const mesh = new Mesh(geometry, material);
     mesh.frustumCulled = false;
     stage.add(mesh);
     return mesh;
   };
-  const shaft = rodTube(7, 24, 0.03, 0.013), line = rodTube(4, 14, 0.008, 0.006);
-  part(shaft.geo, shaftMat);
+  const line = rodTube(4, 14, 0.007, 0.005);
   part(line.geo);
-  const handleBatch = part(new BufferGeometry()), bait = part(new BufferGeometry()), fish = part(new BufferGeometry());
+  const rod = part(new BufferGeometry(), rodFinish), bait = part(new BufferGeometry()), fish = part(new BufferGeometry());
   let rodId: Rod["id"] | undefined, baitId: Bait["id"] | undefined, fishId: Fish["id"] | undefined;
-  const reel = batch();
-  reel.paint(new BoxGeometry(0.03, 0.061, 0.02), "#e6a448", [0.112, 0.023, 0]);
-  reel.sphere([0.137, 0.047, 0], [0.047, 0.025, 0.027], "#ffeeae");
-  const crank = part(reel.finish());
-  const bob = batch();
-  bob.sphere([0, 0, 0], [0.091, 0.094, 0.091], "#fff8d0");
-  bob.sphere([0, 0.04, 0], [0.091, 0.082, 0.091], "#ff4a27");
-  bob.paint(new CylinderGeometry(0.015, 0.019, 0.1, 6), "#ffe78e", [0, 0.143, 0]);
-  const bobber = part(bob.finish());
+  const crank = part(buildCrank(low));
+  const bobber = part(buildFloat(low));
   const rings = batch();
   rings.paint(new RingGeometry(0.22, 0.248, 28).rotateX(-halfPi), "#bafaff", [0, 0, 0]);
   rings.paint(new RingGeometry(0.363, 0.382, 28).rotateX(-halfPi), "#87eadd", [0, 0, 0]);
@@ -188,10 +136,9 @@ function buildTackle() {
     animate(rig: AnglingRig, pose: FishingPose, dt: number, reduced: boolean) {
       if (!pose.paused && !reduced) time += Math.min(dt, 0.08);
       if (rodId !== pose.rod.id) {
-        handleBatch.geometry.dispose();
-        handleBatch.geometry = handle(pose.rod);
+        rod.geometry.dispose();
+        rod.geometry = buildRod(pose.rod.id, low);
         rodId = pose.rod.id;
-        shaftMat.color.set(pose.rod.color);
       }
       if (baitId !== pose.bait.id) {
         bait.geometry.dispose();
@@ -200,14 +147,15 @@ function buildTackle() {
       }
       if (pose.fish && fishId !== pose.fish.id) {
         fish.geometry.dispose();
-        fish.geometry = fishBody(pose.fish.id);
+        fish.geometry = fishBody(pose.fish.id, low);
         fishId = pose.fish.id;
       }
-      handleBatch.position.copy(rig.grip);
-      handleBatch.quaternion.copy(rig.rotation);
-      shaft.reshape(rig.grip, rig.tip, -0.25 * rig.bend);
-      line.reshape(rig.tip, rig.bobber, rig.slack);
-      crank.position.set(0, -0.05, 0).applyQuaternion(rig.rotation).add(rig.grip);
+      rod.position.copy(rig.grip);
+      rod.quaternion.copy(rig.rotation);
+      rodFinish.uniforms.bend.value = rig.bend;
+      anchor.set(0, -tipDrop, 0).applyQuaternion(rig.rotation).add(rig.tip);
+      line.reshape(anchor, rig.bobber, rig.slack);
+      crank.position.set(0, reelHeight, 0).applyQuaternion(rig.rotation).add(rig.grip);
       crank.quaternion.copy(rig.rotation);
       crank.rotateX(rig.crank);
       bobber.position.copy(rig.bobber);
@@ -229,7 +177,8 @@ function buildTackle() {
       }
       const landed = pose.phase === "landing" || pose.phase === "caught";
       fish.visible = rig.showFish && !!pose.fish;
-      fish.material = landed ? mat : shadowMat;
+      fish.material = landed ? fishFinish : shadowMat;
+      fishFinish.uniforms.wag.value = reduced ? 0 : 0.079 * Math.sin(time * 11);
       fish.position.copy(rig.fish);
       if (landed) {
         fish.rotation.set(0, 1.01 + 0.21 * Math.sin(time * 5), rig.fishAngle, "YXZ");
@@ -243,16 +192,17 @@ function buildTackle() {
     dispose() {
       stage.traverse(o => { if (o instanceof Mesh) o.geometry.dispose(); });
       mat.dispose();
-      shaftMat.dispose();
+      rodFinish.dispose();
+      fishFinish.dispose();
       shadowMat.dispose();
     },
   };
 }
 
-export function Angler({ model, live }: { model: Object3D; live: LiveFishing }) {
+export function Angler({ model, live, low = false }: { model: Object3D; live: LiveFishing; low?: boolean }) {
   const reduced = useGameStore(state => state.reducedMotion);
   const rig = useMemo(() => new AnglingRig(model), [model]);
-  const tackle = useMemo(() => buildTackle(), []);
+  const tackle = useMemo(() => buildTackle(low), [low]);
   useFrame((_, delta) => {
     rig.update(tackle.stage, live.current, delta, reduced);
     tackle.animate(rig, live.current, delta, reduced);

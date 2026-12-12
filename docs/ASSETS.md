@@ -47,3 +47,17 @@ Semua tekstur (ubin basah, papan, genteng, batu, plester, karpet, spanduk, layar
 
 - Enam gambar dari pemilik dipakai sebagai referensi visual lokal, bukan sebagai tekstur atau file yang ikut build. Properti 3D dibuat di kode; cuplikan peta di proyek aim trainer lokal hanya menjadi referensi bentuk halangan, bukan sumber model, tekstur, atau kode.
 - Portal Pantai Bara di halaman Workshop memakai satu geometri berwarna per vertex untuk rangka. Bukaan memakai lingkaran sederhana tanpa lampu dinamis atau shader portal batu yang lebih berat.
+
+### Studi visual laut Pantai Bara
+
+[Storm Passage](https://storm-passage.pages.dev/) diperiksa saat gameplay. Arah visual yang dipelajari: beberapa skala gelombang, buih di puncak ombak, pantulan langit/lampu yang putus-putus, dan jarak yang melunak ke horizon. Tidak ada aset, tekstur atau shader dari demo itu di repo.
+
+Pantai Bara membuat tekstur angin secara lokal (128² Ringan, 256² lainnya). Satu grid air memindahkan puncak ombak di luar teluk; fungsi gelombang yang sama menentukan naik dan miringnya perahu. Area tempat pelampung jatuh tetap sejajar dengan waterline permainan. Pantulan matahari dan lampu dibuat dalam shader, bukan lewat kamera refleksi tambahan. Deretan awan serta material kayu, batu dan pasir mendapat lapisan detail prosedural; bentuk dasar tetap ringan dan karakter tetap stilisasi.
+
+Mode Cerah, Hujan dan Petir memakai shader langit/air yang sama. Hujan digambar sebagai satu batch garis; petir sesekali disimulasikan di langit, tanpa kedipan layar penuh dan tanpa kilat dalam mode reduced motion. Deru hujan dan gemuruh petir dibuat lewat Web Audio, memakai kontrol suara yang sama.
+
+Kekuatan angin memberi amplitudo/profil riak pada shader, laju buih dan kemiringan hujan, terpisah dari cuaca. Layar tetap merender satu bidang laut, dengan kepadatan grid sesuai preset pantai. Jendela inspeksi kedai memindahkan kamera pada kanvas yang sama, bukan membuat renderer atau layar 3D tambahan.
+
+Kios dan Pak Ranu dikompilasi sebagai satu mesh statis terindeks (20.328 segitiga, 16.761 vertex), termasuk kaca mata, relief papan, rak, etalase umpan, dan model rak joran. Empat joran memakai rancangan warna yang sama di rak dan saat digunakan. Joran tangan memakai geometri lebih rendah pada preset Ringan; lengkung batang, cincin dan senar bergerak bersama. Ikan 3D memiliki profil, sirip dan gerak ekor sesuai kelompoknya. Semua dibuat lokal, tanpa unduhan runtime baru.
+
+Pesisir memakai satu penampang pasir yang juga dipakai shader air untuk menghitung garis kontak. Ombak pecah di area dangkal, buih maju lalu surut dan pasir menyimpan kilap basah sementara. Jukung kayu prosedural memakai satu geometri dengan sekat, cadik, dayung dan sambungan layar; posisi mengikuti sampel gelombang di seputar lambung. Burung terbang dalam satu batch kecil, tanpa aset unduhan atau simulator fisika tambahan.
