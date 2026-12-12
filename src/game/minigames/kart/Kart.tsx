@@ -11,24 +11,27 @@ import { TouchPad } from "./TouchPad";
 import { Circuit } from "./Circuit";
 import { loadBuild, models, saveBuild, type Build } from "./garage";
 import { GaragePanel } from "./GaragePanel";
-import { begin, formatTime, IMPACT_TIME, lap, newRace, NOS_TICKS, togglePause, type Controls, type Race } from "./race";
-import { LAPS, LENGTH, sample } from "./track";
+import { begin, formatTime, grid, IMPACT_TIME, lap, newRace, NOS_TICKS, standings, togglePause, type Controls, type Race } from "./race";
+import { defaultTrack, LAPS, trackList, tracks, type Track, type TrackId } from "./track";
 import styles from "./Kart.module.css";
 
-const RECORD = "workshop-omen:turbo-tabrak:best-v1";
+const RECORD = "workshop-omen:turbo-tabrak:grid-best-v2:";
+const TRACK_SLOT = "workshop-omen:turbo-tabrak:track-v2";
+function storedTrack(){
+  try {
+    const id=globalThis.localStorage?.getItem(TRACK_SLOT);
+    return trackList.find(t=>t.id===id)??defaultTrack;
+  } catch { return defaultTrack; }
+}
 const KEY: Record<string, keyof Controls> = {
   ShiftLeft: "nos", ShiftRight: "nos",
   ArrowUp: "gas", KeyW: "gas", ArrowDown: "brake", KeyS: "brake",
   ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right", Space: "pulse",
 };
-const path = Array.from({ length: 80 }, (_, i) => {
-  const p = sample(i * LENGTH / 80);
-  return (i ? "L" : "M") + p.x.toFixed(1) + " " + p.z.toFixed(1);
-}).join("") + "Z";
 
-function bestTime() {
+function bestTime(track:Track) {
   try {
-    const time = Number(globalThis.localStorage?.getItem(RECORD) ?? globalThis.localStorage?.getItem("workshop-omen:bumper-senja:best-v1"));
+    const time = Number(globalThis.localStorage?.getItem(RECORD+track.id));
     return time > 0 && Number.isFinite(time) ? time : 0;
   } catch {
     return 0;
@@ -36,26 +39,35 @@ function bestTime() {
 }
 
 function snapshot(race: Race) {
-  const { you, omen } = race;
+  const { you } = race;
+  const rows=standings(race).map(d=>({...grid.find(g=>g.id===d.id)!,finishAt:d.finishAt,p:race.track.sample(d.distance,d.offset)}));
   return {
-    phase: race.phase, lap: lap(you), place: you.distance >= omen.distance ? 1 : 2,
-    time: race.time, speed: Math.round(you.speed * 3.6), signal: Math.ceil(race.countdown),
+    phase: race.phase, lap: lap(you), place: rows.findIndex(d=>d.id==="you")+1, rows,
+    time: you.finishAt??race.time, speed: Math.round(you.speed * 3.6), signal: Math.ceil(race.countdown),
     message: race.messageUntil > race.time ? race.message : "",
     nos: Math.ceil(you.nos * 100 / NOS_TICKS), firing: you.nitro,
     impact: race.impact && race.time - race.impact.at < IMPACT_TIME ? race.impact : null,
     charged: you.charged, boost: you.boost > 0, winner: race.winner, bumps: you.bumps,
-    bestLap: race.bestLap, player: sample(you.distance), rival: sample(omen.distance),
+    bestLap: race.bestLap, playerFinished:you.finishAt!==null,
   };
 }
 
-function MiniMap({ state }: { state: ReturnType<typeof snapshot> }) {
+function MiniMap({ state,track,preview=false }: { state?: ReturnType<typeof snapshot>; track:Track;preview?:boolean }) {
+  const gate=track.sample(0), vx=gate.tz*4.8, vz=-gate.tx*4.8;
   return (
-    <svg className={styles.map} viewBox="-54 -54 116 108" aria-label="Peta lintasan: kamu hijau, Omen ungu" role="img">
-      <path d={path} stroke="#231831" strokeWidth={10} fill="none" />
-      <path d={path} stroke="#fce1d1" strokeOpacity={0.68} strokeWidth={4} fill="none" />
-      <path d="M-50 10h16" stroke="#ffb363" strokeWidth={3} />
-      <circle cx={state.rival.x} cy={state.rival.z} r={5} fill="#bb83ff" stroke="#362045" strokeWidth={1.6} />
-      <circle cx={state.player.x} cy={state.player.z} r={5.5} fill="#57f0d3" stroke="#143037" strokeWidth={1.6} />
+    <svg className={preview?styles.trackDiagram:styles.map} viewBox={track.viewBox}
+      aria-label={preview?"Bentuk lintasan "+track.name:"Peta "+track.name+": kamu toska dan tiga rival"} role="img">
+      <path d={track.path} stroke="#231831" strokeWidth={10} fill="none" strokeLinejoin="round" />
+      <path d={track.path} stroke="#fce1d1" strokeOpacity={0.72} strokeWidth={4} fill="none" strokeLinejoin="round" />
+      <path d={`M${gate.x-vx} ${gate.z-vz}L${gate.x+vx} ${gate.z+vz}`} stroke="#ffb363" strokeWidth={2.7} />
+      {track.obstacles.map(o=>{
+        const p=track.sample(o.distance,o.lane);
+        return <rect key={o.distance} x={p.x-2} y={p.z-2} width={4} height={4}
+          rx={.7} fill={track.theme.accent} transform={`rotate(45 ${p.x} ${p.z})`}/>;
+      })}
+      {state?.rows.slice().reverse().map(({id,p,color})=>
+        <circle key={id} cx={p.x} cy={p.z} r={id==="you"?4.8:3.6} fill={color} stroke="#231932" strokeWidth={1.6} />
+      )}
     </svg>
   );
 }
@@ -70,10 +82,10 @@ function SpeedLines() {
 }
 
 export default function Kart({ onExit, audioEnabled = false }: { onExit: () => void; audioEnabled?: boolean }) {
-  const [race] = useState(newRace);
+  const [race, setRace] = useState(() => newRace(storedTrack(), 3));
   const [drive] = useState(() => new DrivePad());
   const [state, setState] = useState(() => snapshot(race));
-  const [best, setBest] = useState(bestTime);
+  const [best, setBest] = useState(() => bestTime(race.track));
   const [build, setBuild] = useState(loadBuild);
   const [draft, setDraft] = useState<Build | null>(null);
   const [angle, setAngle] = useState(0);
@@ -89,6 +101,20 @@ export default function Kart({ onExit, audioEnabled = false }: { onExit: () => v
   const active = state.phase === "racing" || state.phase === "countdown";
   const garage = !!draft && !lost;
   const shown = draft ?? build;
+  const track=race.track;
+  const selectTrack=(id:TrackId)=>{
+    if(id===track.id)return;
+    const next=newRace(tracks[id],3);
+    drive.reset(); cue.current=0; lastPaint.current=-1;
+    sound.suspend();
+    setRace(next);setState(snapshot(next));setBest(bestTime(next.track));
+    try{globalThis.localStorage?.setItem(TRACK_SLOT,id);}catch{/* optional */}
+  };
+  const toLobby=()=>{
+    const next=newRace(track,3);
+    drive.reset();cue.current=0;lastPaint.current=-1;sound.suspend();
+    setRace(next);setState(snapshot(next));
+  };
   const openGarage = () => {
     setAngle(0);
     setDraft(build);
@@ -104,11 +130,12 @@ export default function Kart({ onExit, audioEnabled = false }: { onExit: () => v
     const event = cue.current !== race.cueId;
     if (event) {
       cue.current = race.cueId;
-      if (race.winner === "you") {
+      const finish=race.you.finishAt;
+      if (race.winner === "you" && finish!==null) {
         setBest((previous) => {
-          if (previous > 0 && previous <= race.time) return previous;
-          try { globalThis.localStorage?.setItem(RECORD, String(race.time)); } catch { /* optional */ }
-          return race.time;
+          if (previous > 0 && previous <= finish) return previous;
+          try { globalThis.localStorage?.setItem(RECORD+race.track.id, String(finish)); } catch { /* optional */ }
+          return finish;
         });
       }
     }
@@ -197,7 +224,7 @@ export default function Kart({ onExit, audioEnabled = false }: { onExit: () => v
   useEffect(() => () => sound.close(), [sound]);
 
   return (
-    <main className={styles.race} data-race-phase={state.phase} data-reduced={reduced} data-model={shown.model} data-paint={shown.paint} data-rim={shown.rim} ref={root} tabIndex={-1} aria-label="Turbo Tabrak">
+    <main className={styles.race} data-race-phase={state.phase} data-track={track.id} data-grid-size={state.rows.length} data-player-finished={state.playerFinished} data-reduced={reduced} data-model={shown.model} data-paint={shown.paint} data-rim={shown.rim} ref={root} tabIndex={-1} aria-label="Turbo Tabrak">
       <div className={styles.scene}>
         {!lost && <Circuit build={shown} inspection={garage ? angle * Math.PI / 180 : null} race={race} keys={drive.input} reduced={reduced} onStep={update} running={active} resolution={resolution} onLost={loseContext} />}
       </div>
@@ -226,11 +253,19 @@ export default function Kart({ onExit, audioEnabled = false }: { onExit: () => v
       </div>}
       {state.phase === "ready" && !garage && !lost && <section className={styles.intro}>
         <div className={styles.title}>
-          <span className={styles.kicker}><i /> Duel di tepi laut</span>
+          <span className={styles.kicker}><i /> {track.name} · 4 pembalap</span>
           <h1>Turbo <em>Tabrak</em></h1>
-          <p>Kalahkan Omen dalam tiga putaran. Tahan NOS untuk melesat. Ambil kristal untuk mendorong Omen dengan Pulse.</p>
+          <p>Balap tiga putaran melawan Omen, Neon, dan Viper. Pakai NOS di trek lurus dan Pulse saat lawan mendekat.</p>
         </div>
         <div className={styles.startBlock}>
+          <div className={styles.trackSelect} role="group" aria-label="Pilih lintasan">
+            {trackList.map(t=>
+              <button type="button" key={t.id} onClick={()=>selectTrack(t.id)} aria-pressed={t.id===track.id}>
+                <MiniMap track={t} preview /><span>{t.name}<small>{Math.round(t.length)} m / putaran</small></span>
+              </button>
+            )}
+          </div>
+          <p className={styles.trackNote}>{track.subtitle}</p>
           {best > 0 && <p className={styles.record}>Rekor kemenangan · {formatTime(best)}</p>}
           <div className={styles.actions}>
             <button type="button" className={styles.primary} onClick={reset}>Mulai balapan <Icon name="arrow" size={22} /></button>
@@ -252,12 +287,13 @@ export default function Kart({ onExit, audioEnabled = false }: { onExit: () => v
           <strong>{state.impact.word}</strong>
         </div>}
         <div className={styles.stats}>
-          <div className={styles.rank}><strong>{state.place}</strong>/2</div>
+          <div className={styles.rank}><strong>{state.place}</strong>/{state.rows.length}</div>
           <div><span>Putaran {state.lap}/{LAPS}</span><b>{formatTime(state.time)}</b></div>
         </div>
-        <MiniMap state={state} />
+        <MiniMap state={state} track={track} />
+        <div className={styles.raceOrder} aria-label="Urutan pembalap">{state.rows.map((d,i)=><span key={d.id}><i style={{background:d.color}} />{i+1}. {d.name}{d.finishAt!==null?" ✓":""}</span>)}</div>
         <div aria-live="polite" className={styles.feedback}>
-          {state.phase === "countdown" ? <strong>{state.signal}</strong> : state.message ? <b>{state.message}</b> : null}
+          {state.phase === "countdown" ? <strong>{state.signal}</strong> : state.playerFinished ? <b>Finis · menunggu pembalap lain</b> : state.message ? <b>{state.message}</b> : null}
         </div>
         <div className={styles.meter} data-active={state.boost || state.firing}>
           <div className={styles.speed}><strong>{state.speed}</strong><span>km/j</span></div>
@@ -276,13 +312,19 @@ export default function Kart({ onExit, audioEnabled = false }: { onExit: () => v
       {!garage && (lost || state.phase === "paused" || state.phase === "finish") && <div className={styles.shade}>
         <section className={styles.panel}>
           <span className={styles.kicker}><i /> Turbo Tabrak</span>
-          <h2>{lost ? "Tampilan 3D terputus" : state.phase === "paused" ? "Jeda balapan" : state.winner === "you" ? "Kamu juara!" : "Omen menang!"}</h2>
+          <h2>{lost ? "Tampilan 3D terputus" : state.phase === "paused" ? "Jeda balapan" : state.winner === "you" ? "Kamu juara!" : `${grid.find(g=>g.id===state.winner)?.name??"Lawan"} menang!`}</h2>
           {!lost && <>
             <p>{state.phase === "paused" ? "Putaran " + state.lap + "/" + LAPS + " · " : "Waktu balapan · "}{formatTime(state.time)}</p>
-            {state.phase === "finish" && <p>{state.bumps} senggolan{state.bestLap > 0 ? " · Lap terbaik " + formatTime(state.bestLap) : ""}</p>}
+            {state.phase === "finish" && <>
+              <ol className={styles.results} aria-label="Klasemen akhir">
+                {state.rows.map(d=><li key={d.id}><span><i style={{background:d.color}} />{d.name}</span><b>{d.finishAt===null?"Belum finis":formatTime(d.finishAt)}</b></li>)}
+              </ol>
+              <p>{state.bumps} senggolan{state.bestLap > 0 ? " · Lap terbaik " + formatTime(state.bestLap) : ""}</p>
+            </>}
             {state.phase === "paused" && <button type="button" className={styles.primary} onClick={pause}>Lanjutkan</button>}
             <button type="button" className={state.phase === "finish" ? styles.primary : styles.secondary} onClick={reset}>Balap lagi</button>
             {state.phase === "paused" && <ArcadeDisplay className={styles.secondary} showLabel />}
+            {state.phase === "finish" && <button type="button" className={styles.secondary} onClick={toLobby}>Pilih lintasan lain</button>}
             {state.phase === "finish" && <button type="button" aria-label="Garasi" className={styles.secondary} onClick={openGarage}>Garasi · {models[build.model].name}</button>}
           </>}
           <button type="button" className={styles.secondary} onClick={onExit}>Kembali ke Arcade</button>

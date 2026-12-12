@@ -228,3 +228,5 @@ Hasil pemeriksaan sesi ini dicatat di `docs/VALIDATION.md`.
 3. Klip `defeat` belum dipakai di workshop; animasi kain sekunder dan kontak kaki masih bisa dipoles.
 4. Kamera bertabrakan dengan collider Rapier, belum dengan props tanpa collider (tanaman, lampion).
 5. Lakukan QA perangkat fisik, Safari/Firefox, koneksi lambat, kemudian hosting.
+
+**Turbo Tabrak:** pilih Tanjung Senja (lintasan lama), Halaman Ascent (plaza dengan peti hijau), atau Terminal Icebox (kontainer salju). Ketiganya memakai grid empat mobil, tiga putaran, klasemen dan rekor lokal per lintasan. Rintangan baru adalah model ringan yang dibuat ulang dari ciri visual [map Valorant](https://playvalorant.com/id-id/maps/), bukan impor arena Riot.

@@ -1,6 +1,6 @@
 import { PerspectiveCamera, Vector3 } from "three";
 import { COUNTDOWN, type Race } from "./race";
-import { frame, sample } from "./track";
+import { frame } from "./track";
 
 const LOOK_AHEAD = 7.7;
 
@@ -10,6 +10,7 @@ export function createChaseCamera() {
   const p = frame(), next = frame(), aim = new Vector3();
   return (camera: PerspectiveCamera, race: Race, width: number, height: number, reduced: boolean) => {
     const d = race.you;
+    const {sample}=race.track;
     const aspect = width / height;
     const stacked = aspect <= 1.2;
     const intro = race.phase === "ready" ? 1 : reduced ? 0 :
@@ -17,7 +18,9 @@ export function createChaseCamera() {
     const offset = d.offset * (1 - intro);
     sample(d.distance, offset, p);
     sample(d.distance + LOOK_AHEAD, offset * 0.94, next);
-    const rotation = intro * (stacked ? 2.92 : 2.51);
+    // New plaza has tall curbs/lanterns at the grid; aim almost down the center to keep all four cars framed.
+    const frontGrid = race.track.id === "ascent" ? 2.93 : stacked ? 2.92 : 2.51;
+    const rotation = intro * frontGrid;
     const chasing = stacked ? Math.max(7.5, 3.6 / aspect) : 7.2;
     const starting = stacked ? Math.max(chasing + 1.5, 5.43 / aspect) : Math.max(8, 16.2 / aspect);
     const boost = reduced ? 0 : Math.max(d.boost, d.thrust * 1.55);
@@ -27,7 +30,7 @@ export function createChaseCamera() {
     const inward = Math.sign(offset) * Math.max(0, Math.abs(offset) - 2.25) * 0.88;
     const side = Math.min(zoom, 6) * Math.sin(rotation) - inward;
     const pan = inward * LOOK_AHEAD / zoom;
-    const lift = (stacked ? 4.25 : 3.45) - intro * 0.65 + 1.28 * Math.sin(Math.PI * intro);
+    const lift = (stacked ? 4.25 : 3.45) - intro * (race.track.id === "ascent" ? .17 : .65) + 1.28 * Math.sin(Math.PI * intro);
     const jolt = reduced ? 0 : d.shake * Math.sin(race.time * 59) * 0.17;
     camera.position.set(p.x + p.tx * forward - p.tz * side, p.y + lift + jolt, p.z + p.tz * forward + p.tx * side);
     const ahead = (1 - Math.min(1, intro * 2.5)) ** 2;

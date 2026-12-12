@@ -7,15 +7,15 @@ import { characterAsset } from "../../config";
 import { Batch } from "./shapes";
 import { buildBody, buildWheels } from "./coachwork";
 import { classic, livery, models, type Build } from "./garage";
-import { frame, gapOnLoop, sample } from "./track";
-import type { Race } from "./race";
+import { frame } from "./track";
+import { grid, type DriverId, type Race } from "./race";
 
 const STEEL = "#283046", INK = "#1b172c", PEARL = "#fff1d8";
 const mint = "#55e5cf", violet = "#af75ff";
 
-function driverBody(omen: boolean) {
+function driverBody(omen: boolean, tint?: string) {
   const b = new Batch();
-  const shell = omen ? violet : "#ff954f";
+  const shell = tint ?? (omen ? violet : "#ff954f");
   b.shape("round", "#39435b", [0, 1.05, 0.07], [0.63, 0.65, 0.58]);
   for (const side of [-1, 1]) {
     b.rod(STEEL, [side * 0.26, 1.22, 0.04], [side * 0.25, 1.04, -0.27], 0.18);
@@ -36,8 +36,9 @@ function driverBody(omen: boolean) {
   return b.geometry();
 }
 
-function Helmet({ omen }: { omen: boolean }) {
-  const geometry = useMemo(() => driverBody(omen), [omen]);
+function Helmet({ omen, tint }: { omen: boolean; tint?: string }) {
+  const geometry = useMemo(() => driverBody(omen,tint), [omen,tint]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
   return <mesh geometry={geometry}><meshStandardMaterial vertexColors roughness={0.62} /></mesh>;
 }
 
@@ -64,9 +65,12 @@ function Omen({ url }: { url: string }) {
   return <primitive object={rider} dispose={null} scale={1.93} position={[0, 0.42, 0.05]} rotation={[0, Math.PI, 0]} />;
 }
 
-export function Vehicle({ race, omen = false, reduced, build = classic, inspection = null }: {
-  race: Race; omen?: boolean; reduced: boolean; build?: Build; inspection?: number | null;
+export function Vehicle({ race, driverId = "you", reduced, build = classic, inspection = null }: {
+  race: Race; driverId?: DriverId; reduced: boolean; build?: Build; inspection?: number | null;
 }) {
+  const omen=driverId==="omen";
+  const rival=driverId!=="you";
+  const tint=rival?grid.find(g=>g.id===driverId)?.color:undefined;
   const root = useRef<Group>(null), body = useRef<Group>(null), driver = useRef<Group>(null);
   const front = useRef<Mesh>(null), rear = useRef<Mesh>(null);
   const jets = useRef<Group>(null), burst = useRef<Mesh>(null), ring = useRef<MeshBasicMaterial>(null);
@@ -94,10 +98,10 @@ export function Vehicle({ race, omen = false, reduced, build = classic, inspecti
       if (burst.current) burst.current.visible = false;
       return;
     }
-    const kart = omen ? race.omen : race.you;
-    car.visible = !omen || Math.abs(gapOnLoop(kart.distance - race.you.distance)) < 67;
+    const kart = race.racers.find(d=>d.id===driverId)??race.you;
+    car.visible = !rival || Math.abs(race.track.gap(kart.distance - race.you.distance)) < 73;
     if (!car.visible) return;
-    sample(kart.distance, kart.offset, p);
+    race.track.sample(kart.distance, kart.offset, p);
     car.position.set(p.x, p.y + 0.04, p.z);
     car.rotation.set(p.slope, p.yaw - kart.heading, 0, "YXZ");
     const boost = Math.max(kart.boost, kart.thrust * 1.55);
@@ -132,7 +136,7 @@ export function Vehicle({ race, omen = false, reduced, build = classic, inspecti
         <group ref={driver} visible={inspection === null}>
           {omen && characterAsset.url ? (
             <DriverBoundary><Suspense fallback={<Helmet omen />}><Omen url={characterAsset.url} /></Suspense></DriverBoundary>
-          ) : <Helmet omen={omen} />}
+          ) : <Helmet omen={omen} tint={tint} />}
         </group>
         <group ref={jets} position={[0, 0.45, 1.42]} visible={false}>
           {[-1, 1].map((side) => (

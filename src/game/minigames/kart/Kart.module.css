@@ -327,3 +327,29 @@
   .actions .garageButton { padding-inline: 11px; }
   .garageButton small { display: none; }
 }
+
+.trackSelect{display:grid;grid-template-columns:repeat(3,minmax(102px,1fr));gap:6px;pointer-events:auto}
+.trackSelect button{padding:7px 8px;min-height:52px;gap:5px;border-radius:12px;text-align:left;line-height:1.13;font-size:12px;justify-content:flex-start}
+.trackSelect button[aria-pressed="true"]{border-color:#80f6de;background:#193e43;color:#d9fff7}
+.trackSelect small{display:block;margin-top:3px;font-size:9px;opacity:.8;font-weight:650;white-space:nowrap}
+.trackDiagram{width:35px;height:31px;flex:0 0 35px}
+.trackNote{font-size:11px;color:#ecd3ca;margin:-8px 0 0}
+.raceOrder{position:absolute;right:var(--right);top:calc(var(--top) + 175px);display:grid;gap:4px;pointer-events:none;background:#21172ed8;border:var(--outline);border-radius:12px;padding:8px 10px;font-size:11px}
+.raceOrder span,.results li span{display:flex;align-items:center;gap:6px}
+.raceOrder i,.results i{width:7px;height:7px;border-radius:50%;display:inline-block;flex:0 0 7px}
+.results{display:grid;gap:5px;list-style:none;padding:0;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+.results li{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#51364d55;border-radius:8px;padding:5px 10px}
+.shade .panel{max-height:100%;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+@media(max-width:650px){
+  .trackSelect{grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
+  .trackSelect button{font-size:10px;padding:6px;min-height:44px}
+  .trackDiagram{width:24px;flex-basis:24px;height:23px}
+  .raceOrder{top:calc(var(--top) + 135px);font-size:9px;gap:2px;padding:5px 6px}
+}
+@media(max-width:360px){.trackDiagram{display:none}.trackSelect button{justify-content:center;text-align:center}}
+@media(max-height:490px){
+  .raceOrder{display:none}
+  .race .trackSelect button{min-height:38px}
+  .trackNote{display:none}
+}
+@media (max-height:460px) and (orientation:landscape){.shade .panel > .results{grid-column:1 / -1}}

@@ -1,5 +1,5 @@
 import { Batch, type XYZ } from "./shapes";
-import { bendAt, gates, HALF_WIDTH as W, LENGTH, sample } from "./track";
+import { defaultTrack, type Track } from "./track";
 
 const BROWN = "#522e42", INK = "#342442", WOOD = "#8f493b";
 const SUN = "#ffd48b", CORAL = "#ec6957", CREAM = "#ffdfbd";
@@ -45,9 +45,9 @@ function pavilion(b: Batch, size: number, floors: number) {
   }
 }
 
-function gate(b: Batch, index: number) {
-  const h = 6.25, w = W + 0.56;
-  const accent = [LIT, TEAL, "#f99ad3", "#b496ff"][index];
+function gate(b: Batch, index: number, track: Track) {
+  const h = 6.25, w = track.width + 0.56;
+  const accent = index !== 0 && track.id !== "senja" ? track.theme.accent : [LIT, TEAL, "#f99ad3", "#b496ff"][index];
   for (const side of [-1, 1]) {
     const x = side * w;
     b.box(INK, [x, h / 2, 0], [0.62, h, 0.8]);
@@ -78,9 +78,9 @@ function gate(b: Batch, index: number) {
   }
 }
 
-function ribbon(b: Batch, begin: number, end: number, left: number, right: number, height: number, color: string) {
-  const a = sample(begin, left), c = sample(end, right);
-  const d = sample(end, left), e = sample(begin, right);
+function ribbon(b: Batch, track: Track, begin: number, end: number, left: number, right: number, height: number, color: string) {
+  const a = track.sample(begin, left), c = track.sample(end, right);
+  const d = track.sample(end, left), e = track.sample(begin, right);
   b.face(color, [a.x, a.y + height, a.z], [e.x, e.y + height, e.z],
     [c.x, c.y + height, c.z], [d.x, d.y + height, d.z]);
 }
@@ -95,7 +95,8 @@ function sign(b: Batch, direction: number) {
   }
 }
 
-export function sectorGeometry(sector: number, sectors: number) {
+export function sectorGeometry(sector: number, sectors: number, track: Track = defaultTrack) {
+  const {width:W,length:LENGTH,sample,bend:bendAt,gates,theme}=track;
   const b = new Batch();
   const count = 20, n = sectors * count;
   const step = LENGTH / n;
@@ -103,22 +104,22 @@ export function sectorGeometry(sector: number, sectors: number) {
     const i = sector * count + j;
     const from = step * i, to = from + step;
     b.at(0, 0, 0);
-    ribbon(b, from, to, -W, W, 0, i % 10 < 5 ? "#50405a" : "#53425c");
-    if (i % 6 < 3) ribbon(b, from, to, -0.053, 0.053, 0.014, "#917386");
+    ribbon(b, track, from, to, -W, W, 0, i % 10 < 5 ? theme.road : track.id==="senja"?"#53425c":theme.road);
+    if (i % 6 < 3) ribbon(b, track, from, to, -0.053, 0.053, 0.014, "#917386");
     if (i < 2) {
       for (let k = 0; k < 16; k++) {
         const width = (2 * W - 1) / 16;
-        ribbon(b, from, to, -W + 0.5 + k * width, -W + 0.5 + (k + 1) * width, 0.023, (k + i) % 2 ? CREAM : INK);
+        ribbon(b, track, from, to, -W + 0.5 + k * width, -W + 0.5 + (k + 1) * width, 0.023, (k + i) % 2 ? CREAM : INK);
       }
     }
     for (const side of [-1, 1]) {
-      ribbon(b, from, to, side * (W - 0.77), side * (W - 0.66), 0.015, "#ffcf8d");
-      ribbon(b, from, to, side * (W - 0.48), side * (W + 0.13), 0.022, i % 4 < 2 ? CORAL : CREAM);
-      ribbon(b, from, to, side * (W + 0.13), side * (W + (side > 0 ? 5.3 : 3.3)), -0.03, "#415150");
+      ribbon(b, track, from, to, side * (W - 0.77), side * (W - 0.66), 0.015, "#ffcf8d");
+      ribbon(b, track, from, to, side * (W - 0.48), side * (W + 0.13), 0.022, i % 4 < 2 ? theme.curb : CREAM);
+      ribbon(b, track, from, to, side * (W + 0.13), side * (W + (side > 0 ? 5.3 : 3.3)), -0.03, theme.ground);
       const start = sample(from, side * (W + 0.18)), end = sample(to, side * (W + 0.18));
       b.face(INK, [start.x, start.y, start.z], [end.x, end.y, end.z],
         [end.x, end.y + 0.48, end.z], [start.x, start.y + 0.48, start.z]);
-      ribbon(b, from, to, side * W, side * (W + 0.39), 0.48, i % 4 < 2 ? "#a75b51" : "#745368");
+      ribbon(b, track, from, to, side * W, side * (W + 0.39), 0.48, i % 4 < 2 ? theme.curb : theme.rail);
       if (i % 5 === 0) {
         const p = sample(from, side * (W + 0.29));
         b.box(INK, [p.x, p.y + 0.48, p.z], [0.31, 1.03, 0.34], [0, p.yaw, 0]);
@@ -134,33 +135,49 @@ export function sectorGeometry(sector: number, sectors: number) {
     if (i % (n / gates.length) === 0) {
       const p = sample(from);
       b.at(p.x, p.y, p.z, p.yaw);
-      gate(b, i / (n / gates.length));
+      gate(b, i / (n / gates.length), track);
     }
     if (i % 10 === 4) {
       const side = i % 30 === 4 ? -1 : 1;
       const p = sample(from, side * (W + 2.4));
       b.at(p.x, p.y, p.z, p.yaw);
-      tree(b, 3.4 + 2.8 * Math.abs(Math.cos(i * 7)), i);
+      if(track.id==="icebox") {
+        b.box("#344a5c",[0,2.2,0],[.4,4.4,.5]);
+        b.box("#fba858",[0,4.55,0],[.63,.24,1.18]);
+        b.box("#d6efff",[0,4.44,-.1],[.47,.07,.63]);
+      } else tree(b, 3.4 + 2.8 * Math.abs(Math.cos(i * 7)), i);
     }
     if (i % 5 === 2) {
       const p = sample(from, -W - 1.2);
       b.at(p.x, p.y, p.z, p.yaw);
-      b.shape("rock", i % 10 === 2 ? "#624154" : "#59435c", [0, -7, 0], [5.2, 15, 9.8]);
+      b.shape("rock", track.id==="icebox" ? "#c4dbeb" : i % 10 === 2 ? "#624154" : "#59435c", [0, -7, 0], [5.2, 15, 9.8]);
     }
     if (i % 10 === 0) {
       const p = sample(from, W + 2.4);
       b.at(p.x, p.y, p.z, p.yaw);
-      b.shape("rock", "#345f55", [0, 0.38, 0], [2.7, 1.55, 5]);
-      for (let k = 0; k < 3; k++) {
+      b.shape("rock", track.id==="icebox"?"#bfdaea":"#345f55", [0, 0.38, 0], [2.7, 1.55, 5]);
+      for (let k = 0; track.id!=="icebox" && k < 3; k++) {
         b.shape("bud", k % 2 ? "#f27387" : "#be477e", [-0.52, 0.89, k - 1], [0.68, 0.6, 1.23]);
       }
     }
   }
+  for(const o of track.obstacles) {
+    if(Math.floor(o.distance/LENGTH*sectors)!==sector)continue;
+    const p=sample(o.distance,o.lane);
+    b.at(p.x,p.y,p.z,p.yaw);
+    if(o.kind==="cargo") cargo(b,o.halfX*2,o.height,o.halfS*2,sector%2?"#d47f4b":"#3c859b");
+    else crate(b,o.halfX*2,o.height,o.halfS*2,o.kind==="crate-stack");
+  }
   return b.geometry();
 }
 
-export function islandGeometry() {
+export function islandGeometry(track: Track = defaultTrack) {
   const b = new Batch();
+  const {length:LENGTH,sample}=track;
+  if(track.id!=="senja") {
+    district(b,track);
+    return b.geometry();
+  }
   b.shape("drum", "#414b47", [0, -6.8, 0], [80, 12.8, 70]);
   for (let i = 0; i < 18; i++) {
     const t = i * Math.PI / 9;
@@ -193,4 +210,97 @@ export function islandGeometry() {
     b.face(side < 0 ? TEAL : SUN, [0, 13.98, 0], [1.86, 13.49, 0], [0, 12.96, 0]);
   }
   return b.geometry();
+}
+
+
+function crate(b:Batch,w:number,h:number,d:number,stack:boolean) {
+  b.box("#24353b",[0,h*.5,0],[w,h,d]);
+  for(const face of [-1,1]){
+    const x=face*(w*.5+.008), z=face*(d*.5+.008);
+    b.box("#61ce91",[0,h*.5,z],[w*.83,h*.79,.026]);
+    b.box("#3d986c",[x,h*.5,0],[.026,h*.79,d*.82]);
+    for(const edge of [-1,1]){
+      b.rod("#263c3d",[-w*.40,h*.5+edge*h*.31,z+face*.025],[w*.40,h*.5-edge*h*.31,z+face*.025],.062,true);
+      b.rod("#263c3d",[x+face*.025,h*.5+edge*h*.31,-d*.39],[x+face*.025,h*.5-edge*h*.31,d*.39],.062,true);
+    }
+    for(const col of [-1,1]){
+      b.box("#668881",[col*w*.456,h*.5,z],[.106,h,.096]);
+      b.box("#aaffc5",[col*w*.374,h*.89,z+face*.035],[.105,.055,.017]);
+    }
+    b.box("#4d706d",[0,h*.094,z],[w,.08,.097]);
+    b.box("#4d706d",[0,h*.93,z],[w,.09,.097]);
+    if(stack)b.box("#273e3c",[0,h*.524,z],[w,.075,.11]);
+  }
+  b.box("#51706a",[0,h,0],[w,.09,d]);
+  b.box("#8aeaaa",[0,h+.052,0],[w*.66,.013,d*.064]);
+}
+function cargo(b:Batch,w:number,h:number,d:number,color:string) {
+  b.box(color,[0,h*.5,0],[w,h,d]);
+  for(const side of [-1,1]){
+    for(let k=0;k<13;k++){
+      const z=(k-6)*d/13;
+      b.box(k%2===0?"#678490":"#4f6875",[side*(w*.5+.019),h*.49,z],[.042,h*.76,.061]);
+    }
+    b.box("#242e42",[side*w*.47,h*.94,0],[.079,.105,d]);
+    b.box("#3d4654",[side*w*.47,.09,0],[.096,.11,d]);
+    b.box("#303f52",[0,h*.5,side*(d*.5+.018)],[w*.84,h*.82,.044]);
+    for(const latch of [-1,1]){
+      b.box("#8499a4",[latch*w*.23,h*.49,side*(d*.5+.062)],[.055,h*.74,.045]);
+      b.box("#ffd584",[latch*w*.31,h*.67,side*(d*.5+.071)],[.11,.065,.045]);
+    }
+    for(let k=0;k<4;k++)b.box(k%2===0?"#f7bf54":"#202b42",[(k-1.5)*.23,.21,side*(d*.5+.056)],[.22,.085,.038]);
+  }
+}
+
+function district(b:Batch,track:Track){
+  const snow=track.id==="icebox";
+  for(let i=0;i<21;i++){
+    const p=track.sample((i+.38)*track.length/21,-track.width-8), wide=6.4+2.3*Math.abs(Math.cos(i*3));
+    b.at(p.x,p.y-.02,p.z,p.yaw+(snow?0:Math.PI/2));
+    b.box(snow?"#b7cfde":"#ad9985",[0,-1.66,0],[wide+3.3,3,10]);
+    if(snow){
+      const levels=i%4===0?2:1;
+      cargo(b,wide*.85,2.13,5.7,i%3===1?"#cf8660":"#4a819a");
+      if(levels===2){
+        b.at(p.x,p.y+2.16,p.z,p.yaw);
+        cargo(b,wide*.85,2.08,5.7,"#657c98");
+      }
+      if(i%6===0){
+        for(const x of [-2.5,2.5]) b.box("#485d70",[x,5.8,-2.3],[.68,11.6,.76]);
+        b.box("#d5a25c",[0,11.25,-2.3],[7.8,.56,1.23]);
+        b.rod("#748d9f",[0,11,-2.3],[0,7.8,-2.3],.08,true);
+        b.box("#ffbb66",[0,7.65,-2.3],[.56,.38,.73]);
+      }
+    }else {
+      const h=3.9+i%5*.78;
+      b.box(i%2?"#cfac87":"#b78671",[0,h*.5,0],[wide,h,4.1]);
+      b.shape("roof","#955848",[0,h+.46,0],[wide+1.0,1.82,5.25]);
+      for(const x of [-2,0,2]){
+        b.box("#bb9673",[x,2.54,2.086],[1.03,1.63,.09]);
+        b.box("#593e43",[x,2.51,2.145],[.70,1.27,.056]);
+        b.box("#d1a086",[x,1.89,2.24],[.98,.08,.22]);
+        b.box("#c29074",[x,3.17,2.2],[1.01,.13,.19]);
+      }
+      if(i%3===0){
+        b.box("#865f52",[0,.82,2.09],[1.64,1.66,.07]);
+        b.box("#4c424a",[0,.77,2.15],[1.28,1.43,.07]);
+        b.rod("#dabb94",[-.72,.92,2.20],[-.62,1.41,2.20],.093,true);
+        b.rod("#dabb94",[-.62,1.41,2.20],[0,1.69,2.20],.09,true);
+        b.rod("#dabb94",[.62,1.41,2.20],[0,1.69,2.20],.09,true);
+        b.rod("#dabb94",[.62,1.41,2.20],[.72,.92,2.20],.093,true);
+      }
+      if(i%5===0){
+        b.box("#c5a482",[0,h+2.2,-.23],[2.9,5,2.76]);
+        b.shape("roof","#644853",[0,h+4.9,-.23],[3.3,1.5,3.2]);
+      }
+    }
+  }
+  const start=track.sample(track.length*.05,17);
+  b.at(start.x,-2.7,start.z,start.yaw);
+  b.shape("peak",snow?"#caddea":"#b29a82",[0,0,0],[55,6,46]);
+  for(let i=0;i<14;i++){
+    const a=i*2.3999;
+    b.at(Math.cos(a)*112,-4,Math.sin(a)*112,a);
+    b.shape("peak",snow?"#b3cfdf":"#ae9a8b",[0,0,0],[28,12+(i%7)*4,29]);
+  }
 }
