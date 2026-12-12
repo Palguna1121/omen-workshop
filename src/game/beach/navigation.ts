@@ -1,8 +1,10 @@
+import { TouchAxes } from "./touchAxes";
+import { boatLanding } from "./seaBoat";
 import { spots, spotIds, type SpotId } from "./spots";
 
 /** XZ world coordinates. Positive Z points back towards the workshop. */
 export type Point = { x: number; z: number };
-export type Station = "shop" | "fire" | FishingStation;
+export type Station = "shop" | "fire" | "boat" | FishingStation;
 export type FishingStation = "fish" | "cove" | "reef";
 
 export function stationFor(spot: SpotId): FishingStation {
@@ -19,19 +21,25 @@ export const destinations = {
   fish: spots.pier,
   cove: spots.cove,
   reef: spots.reef,
+  boat: boatLanding,
   fire: { x: 2.55, z: 2.4, reach: 1.28 },
 } as const;
 export const fire = { x: 3.8, z: 0.75 };
 export const shore = -2.65;
 export const dockEnd = spots.pier.end;
-const platforms = spotIds.map(id => spots[id]);
+const platforms = [...spotIds.map(id => spots[id]), boatLanding];
+export const beachMaxX = 9.6;
+export function deckHeight(x: number,z: number) {
+  if (Math.abs(x-boatLanding.x) <= boatLanding.halfWidth+.22 && z < shore+.28 && z >= boatLanding.end-.13) return .08;
+  return onDeck(x,z) ? .038 : 0;
+}
 export function onDeck(x: number, z: number) {
   return z < shore + 0.28 && platforms.some(site => Math.abs(x - site.x) <= site.halfWidth + 0.33 && z >= site.end - 0.15);
 }
 
 export function canStand(x: number, z: number) {
   if (z < shore) return platforms.some(site => Math.abs(x - site.x) <= site.halfWidth && z >= site.end);
-  if (Math.abs(x) > 8 || z > 8) return false;
+  if (x < -8 || x > beachMaxX || z > 8) return false;
   // Reserve clearance for the player around the kiosk, logs and coals.
   if (x > -6.58 && x < -2.15 && z < 1.2) return false;
   return !(x > 2.15 && x < 5.05 && z > -0.49 && z < 2.32);
@@ -42,7 +50,7 @@ function distance(a: Point, b: Point) {
 }
 
 export function nearby(player: Point): Station | null {
-  for (const id of ["shop", "fish", "fire", "cove", "reef"] as const) {
+  for (const id of ["shop", "fish", "fire", "cove", "reef", "boat"] as const) {
     const target = destinations[id];
     if (distance(player, target) <= target.reach) return id;
   }
@@ -124,6 +132,7 @@ export class BeachWalk {
   tilt = 0;
   viewRevision = 0;
   keys = new Set<string>();
+  readonly stick = new TouchAxes();
   path: Point[] = [];
   target: Station | null = null;
 
@@ -144,10 +153,21 @@ export class BeachWalk {
     this.seated = false;
   }
 
+  shoreLanding() {
+    this.stop();
+    this.x = boatLanding.x;
+    this.z = boatLanding.z;
+    this.heading = Math.PI;
+    this.faceSea();
+  }
+
+  boardingAnimation(active: boolean) { this.speed = active ? 2.55 : 0; }
+
   stop() {
     this.path = [];
     this.target = null;
     this.keys.clear();
+    this.stick.clear();
     this.speed = 0;
   }
 
@@ -156,6 +176,7 @@ export class BeachWalk {
     if (!route.length) return;
     this.seated = false;
     this.keys.clear();
+    this.stick.clear();
     this.path = route;
     this.target = target;
   }
@@ -166,8 +187,10 @@ export class BeachWalk {
     const keys = this.keys;
     const right = Number(keys.has("KeyD") || keys.has("ArrowRight")) - Number(keys.has("KeyA") || keys.has("ArrowLeft"));
     const back = Number(keys.has("KeyS") || keys.has("ArrowDown")) - Number(keys.has("KeyW") || keys.has("ArrowUp"));
+    const digital = right || back;
+    const x = digital ? right : this.stick.x, z = digital ? back : this.stick.y;
     const c = Math.cos(this.yaw), s = Math.sin(this.yaw);
-    const dx = c * right + s * back, dz = c * back - s * right;
+    const dx = c * x + s * z, dz = c * z - s * x;
     const oldX = this.x;
     const oldZ = this.z;
     let arrived: Station | null = null;
@@ -175,7 +198,9 @@ export class BeachWalk {
       this.path.length = 0;
       this.target = null;
       this.seated = false;
-      const stride = (keys.has("ShiftLeft") || keys.has("ShiftRight") ? 5 : 3.15) * dt / Math.hypot(dx, dz);
+      const stride = digital
+        ? (keys.has("ShiftLeft") || keys.has("ShiftRight") ? 5 : 3.15) * dt / Math.hypot(dx, dz)
+        : 5 * dt;
       if (canStand(this.x + dx * stride, this.z)) this.x += dx * stride;
       if (canStand(this.x, this.z + dz * stride)) this.z += dz * stride;
     } else if (this.path.length) {

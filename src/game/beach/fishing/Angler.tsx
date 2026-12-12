@@ -5,10 +5,11 @@ import {
   Group, Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry, Vector3, type Material, type Object3D,
 } from "three";
 import { useGameStore } from "@/store/gameStore";
-import { fishBody } from "./fishBody";
+import { fishBody, fishFinish as finishFish } from "./fishBody";
 import { buildCrank, buildFloat, buildRod, enamel, tipDrop } from "./heroRod";
 import { AnglingRig, reelHeight } from "./anglingRig";
 import type { FishingPose, LiveFishing } from "./pose";
+import type { SeaBoat } from "../seaBoat";
 import type { Bait, Fish, Rod } from "./angling";
 
 const halfPi = Math.PI / 2;
@@ -102,7 +103,7 @@ function rodTube(sides: number, segments: number, radius: number, tip: number) {
 function buildTackle(low: boolean) {
   const stage = new Group();
   const mat = new MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: DoubleSide });
-  const rodFinish = enamel(), fishFinish = enamel(), shadowMat = new MeshBasicMaterial({ color: "#21455d", toneMapped: false });
+  const rodFinish = enamel(), fishFinish = finishFish(low), shadowMat = new MeshBasicMaterial({ color: "#21455d", toneMapped: false });
   const part = (geometry: BufferGeometry, material: Material = mat) => {
     const mesh = new Mesh(geometry, material);
     mesh.frustumCulled = false;
@@ -199,12 +200,13 @@ function buildTackle(low: boolean) {
   };
 }
 
-export function Angler({ model, live, low = false }: { model: Object3D; live: LiveFishing; low?: boolean }) {
+export function Angler({ model, live, low = false, boat }: { model: Object3D; live: LiveFishing; low?: boolean; boat?: SeaBoat }) {
   const reduced = useGameStore(state => state.reducedMotion);
-  const rig = useMemo(() => new AnglingRig(model), [model]);
+  const rig = useMemo(() => new AnglingRig(model, Boolean(boat)), [model, boat]);
   const tackle = useMemo(() => buildTackle(low), [low]);
+  const sample = useMemo(() => boat ? (x: number,z: number) => boat.surface(x,z) : undefined,[boat]);
   useFrame((_, delta) => {
-    rig.update(tackle.stage, live.current, delta, reduced);
+    rig.update(tackle.stage, live.current, delta, reduced, sample);
     tackle.animate(rig, live.current, delta, reduced);
   });
   useEffect(() => () => { rig.restore(); }, [rig]);

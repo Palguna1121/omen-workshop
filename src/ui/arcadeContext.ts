@@ -1,10 +1,8 @@
 import { createContext, useContext } from "react";
 
-export type Destination = "arcade" | "beach";
-
 export const ArcadeContext = createContext<{
-  open: (destination: Destination, resume: () => void, stopGameAudio: () => void, audioEnabled: boolean) => void;
-  returning: Destination | null;
+  open: (resume: () => void, stopGameAudio: () => void, audioEnabled: boolean) => void;
+  takeReturnFocus: () => boolean;
 } | null>(null);
 
 export const useArcade = () => useContext(ArcadeContext);

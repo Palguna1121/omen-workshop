@@ -7,3 +7,9 @@ export const spots = {
 } as const;
 export type SpotId = keyof typeof spots;
 export const spotIds = Object.keys(spots) as SpotId[];
+
+export type FishingLocation = SpotId | "offshore" | "bluewater";
+export function isBoatFishingSpot(id?: FishingLocation) {
+  return id === "offshore" || id === "bluewater";
+}
+export const fishingName = (id: FishingLocation) => id === "bluewater" ? "Laut Lepas" : id === "offshore" ? "Lepas Pantai" : spots[id].name;

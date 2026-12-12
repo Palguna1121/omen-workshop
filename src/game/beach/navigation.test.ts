@@ -95,6 +95,7 @@ describe("Pantai Bara", () => {
     assert.equal(walker.path.length, 0);
     assert.equal(walker.target, null);
     walker.stop();
+    walker.x = 5.43; // Unpiered shore, separate from the new boarding dock.
     walker.keys.add("KeyW");
     for (let i = 0; i < 120; i++) walker.step(1 / 20);
     assert.ok(walker.z >= shore && walker.z < shore + 0.17);

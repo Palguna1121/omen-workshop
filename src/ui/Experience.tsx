@@ -2,42 +2,43 @@
 
 import dynamic from "next/dynamic";
 import { lazy, Suspense, useRef, useState } from "react";
-import { Arcade, ArcadeBoundary, ArcadeLoading, type ArcadeGame } from "./Arcade";
-import { ArcadeContext, type Destination } from "./arcadeContext";
+import { Arcade, ArcadeBoundary, ArcadeLoading, games, type ArcadeGame } from "./Arcade";
+import { ArcadeContext } from "./arcadeContext";
 import { LoadingView } from "./LoadingScreen";
 
 const Game = dynamic(() => import("@/game/Game"), {
   ssr: false,
   loading: () => <LoadingView stage={0} detail="Mengunduh mesin dunia (Three.js & physics)." />,
 });
-const Runner = lazy(() => import("@/game/minigames/runner/Runner"));
-const Kart = lazy(() => import("@/game/minigames/kart/Kart"));
-const Beach = lazy(() => import("@/game/beach/Beach"));
+const scenes = {
+  runner: lazy(() => import("@/game/minigames/runner/Runner")),
+  kart: lazy(() => import("@/game/minigames/kart/Kart")),
+  beach: lazy(() => import("@/game/beach/Beach")),
+};
 
-type Scene = "workshop" | Destination | ArcadeGame;
+type Scene = "workshop" | "arcade" | ArcadeGame;
 
 export function Experience() {
   const [scene, setScene] = useState<Scene>("workshop");
   const [lastGame, setLastGame] = useState<ArcadeGame | null>(null);
-  const [returning, setReturning] = useState<Destination | null>(null);
-  const originDestination = useRef<Destination>("arcade");
+  const returning = useRef(false);
   const [audioEnabled, setAudioEnabled] = useState(false);
   const resumeWorkshop = useRef<(() => void) | null>(null);
   const stopGameAudio = useRef<(() => void) | null>(null);
 
-  const open = (destination: Destination, resume: () => void, stop: () => void, soundWasOn: boolean) => {
-    originDestination.current = destination;
+  const open = (resume: () => void, stop: () => void, soundWasOn: boolean) => {
     resumeWorkshop.current = resume;
     stopGameAudio.current = stop;
     setAudioEnabled(soundWasOn);
-    setReturning(null);
-    setScene(destination);
+    returning.current = false;
+    setLastGame(null);
+    setScene("arcade");
   };
   const returnToWorkshop = () => {
     resumeWorkshop.current?.();
     resumeWorkshop.current = null;
     stopGameAudio.current = null;
-    setReturning(originDestination.current);
+    returning.current = true;
     setScene("workshop");
   };
   const choose = (game: ArcadeGame) => {
@@ -48,24 +49,22 @@ export function Experience() {
     stopGameAudio.current?.();
     setScene("arcade");
   };
+  const takeReturnFocus = () => {
+    const pending = returning.current;
+    returning.current = false;
+    return pending;
+  };
 
   if (scene === "workshop") {
-    return <ArcadeContext.Provider value={{ open, returning }}><Game /></ArcadeContext.Provider>;
-  }
-  if (scene === "beach") {
-    return (
-      <ArcadeBoundary key={scene} onExit={returnToWorkshop} area="Pantai Bara">
-        <Suspense fallback={<ArcadeLoading onExit={returnToWorkshop} area="Pantai Bara" />}>
-          <Beach audioEnabled={audioEnabled} onExit={returnToWorkshop} />
-        </Suspense>
-      </ArcadeBoundary>
-    );
+    return <ArcadeContext.Provider value={{ open, takeReturnFocus }}><Game /></ArcadeContext.Provider>;
   }
   if (scene === "arcade") return <Arcade choose={choose} onClose={returnToWorkshop} returnTo={lastGame} />;
+  const Minigame = scenes[scene];
+  const area = games.find((game) => game.id === scene)?.title;
   return (
-    <ArcadeBoundary key={scene} onExit={onExit}>
-      <Suspense fallback={<ArcadeLoading onExit={onExit} />}>
-        {scene === "runner" ? <Runner audioEnabled={audioEnabled} onExit={onExit} /> : <Kart audioEnabled={audioEnabled} onExit={onExit} />}
+    <ArcadeBoundary key={scene} onExit={onExit} area={area}>
+      <Suspense fallback={<ArcadeLoading onExit={onExit} area={area} />}>
+        <Minigame audioEnabled={audioEnabled} onExit={onExit} />
       </Suspense>
     </ArcadeBoundary>
   );

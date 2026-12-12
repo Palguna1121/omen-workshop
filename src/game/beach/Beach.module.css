@@ -196,3 +196,175 @@
 .inspectTools > div { display:flex; gap:5px; }
 .beach .inspectTools button { padding:0 11px; font-size:14px; min-height:44px; }
 .beach .inspectTools button[aria-pressed="true"] { color:#1e2330; background:#a7eee0; }
+
+.navigation button[data-beach-go="boat"] svg { color: #9fe6ff; }
+.navigation button[data-beach-go="boat"][data-near="true"] svg { color: inherit; }
+.boatHud {
+  position: absolute;
+  inset: auto max(12px,env(safe-area-inset-right)) max(15px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 14px;
+  margin-inline: auto;
+  max-width: 800px;
+  pointer-events: none;
+}
+.boatStatus {
+  grid-column: 1 / -1;
+  margin-inline: auto;
+  text-align: center;
+  padding: 8px 14px;
+  background: var(--panel);
+  border: var(--edge);
+  color: #f3dec1;
+  border-radius: 13px;
+  font: 650 12px/1.3 var(--sans);
+}
+.boatStatus small { display: block; font-size: 11px; color: #d3bfae; }
+.helm, .boatActions { display: flex; gap: 6px; align-items: end; }
+.boatActions { justify-content: end; }
+.beach .helm button { touch-action: none; font-size: 23px; min-width: 46px; min-height: 46px; padding: 0; }
+.beach .helm button:active { color: #152637; background: #a4ebec; }
+.beach .boatActions button { color: #2e2036; background: #ffd090; font-size: 14px; padding: 0 12px; }
+.beach .boatActions button:disabled { color: #d7c9bc; background: #31243ad9; opacity: .82; cursor: default; }
+@media (max-width: 580px) {
+  .boatHud { grid-template-columns: 1fr; }
+  .helm, .boatActions { justify-content: center; }
+}
+@media (pointer: coarse) { .boatStatus small { display: none; } }
+
+/* Mobile controls stay clear of the bottom shortcut bar and camera target.
+   Neither stick needs a blur filter, extra canvas, or frame callback. */
+.stick, .beach .recenter, .touchHint, .fishLook { display: none; }
+.world, .stick, .fishLook { -webkit-touch-callout: none; }
+@media (any-pointer: coarse), (pointer: coarse) {
+  .desktopHint, .helm, .boatStatus small, .navigation kbd { display:none; }
+  .touchHint { display: inline; }
+  .navigation {
+    padding-inline: max(10px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-right));
+    bottom: max(11px,env(safe-area-inset-bottom));
+    gap: 7px;
+  }
+  .navigation .hint { font-size: clamp(11px,3vw,13px); padding: 7px 11px; min-height: 30px; }
+  .navigation nav {
+    display: grid;
+    grid-template-columns: repeat(6,minmax(0,1fr));
+    width: min(100%,508px);
+    gap: clamp(4px,1.35vw,8px);
+  }
+  .navigation button[data-beach-go] {
+    min-height: 50px;
+    flex-direction: column;
+    padding: 5px 0;
+    gap: 4px;
+    border-radius: 13px;
+    font-size: clamp(11px,3.15vw,14px);
+  }
+  .navigation .compact { display: inline; }
+  .navigation .full { display: none; }
+  .stick {
+    width: clamp(108px,min(31vw,32dvh),132px);
+    aspect-ratio: 1;
+    display: grid;
+    place-items: center;
+    position: relative;
+    border-radius: 50%;
+    border: 1px solid #ffdda89e;
+    box-shadow: 0 3px 12px #1d092d33, inset 0 0 0 5px #ffdbaf1c;
+    background: radial-gradient(#2c193a40 30%,#26142f91);
+    touch-action: none;
+    pointer-events: auto;
+  }
+  .stick svg, .stick span { grid-area: 1 / 1; pointer-events: none; }
+  .stick svg { width: 100%; fill: none; stroke: #ffe0b5; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .stick span {
+    width: 39%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: #ffcf8fec;
+    border: 2px solid #fff0cfdf;
+    box-shadow: inset 0 -4px 0 #6f272838, 0 3px 10px #21102f5c;
+  }
+  .beach .recenter {
+    display: inline-flex;
+    position: absolute;
+    border-radius: 50%;
+    padding: 0;
+    width: 48px;
+    min-height: 48px;
+    color: #ffdab5;
+    background: #26142fbd;
+    border-color:#ffdaa76b;
+    touch-action: manipulation;
+  }
+  .navigation .stick {
+    position: absolute;
+    bottom: calc(100% + 12px);
+    left: max(clamp(15px,5vw,40px),env(safe-area-inset-left));
+  }
+  .navigation .recenter {
+    bottom: calc(100% + 17px);
+    right: max(clamp(15px,5vw,40px),env(safe-area-inset-right));
+  }
+  .boatHud {
+    grid-template-columns: 1fr 1.2fr;
+    margin-inline: 0;
+    max-width: none;
+    align-items: end;
+    gap: 11px;
+    inset-inline: max(clamp(15px,5vw,40px),env(safe-area-inset-left)) max(clamp(15px,5vw,40px),env(safe-area-inset-right));
+    bottom: max(16px,env(safe-area-inset-bottom));
+  }
+  .boatHud .recenter { right: 0; top: 0; }
+  .boatHud:has(.stick) .boatStatus {
+    margin-right: 55px;
+    display: grid;
+    place-items: center;
+    min-height: 48px;
+    padding: 5px 12px;
+  }
+  .boatActions {
+    flex-direction: column;
+    align-items: stretch;
+    justify-self: end;
+    width: min(100%,178px);
+    gap: 8px;
+  }
+  .beach .boatActions button {
+    min-height: 50px;
+    padding: 5px;
+    line-height: 1.15;
+    touch-action: manipulation;
+    font-size: clamp(13px,3.5vw,16px);
+  }
+  .fishLook { display: block; flex: 1; min-height: 0; touch-action: none; }
+}
+@media (any-pointer:coarse) and (max-height:510px), (pointer:coarse) and (max-height:510px) {
+  .navigation { bottom: max(7px,env(safe-area-inset-bottom)); }
+  .navigation .hint { display:none; }
+  .navigation button[data-beach-go] { min-height:44px; font-size:12px; gap:2px; padding: 3px 0; }
+  .navigation .stick { bottom: calc(100% + 6px); }
+  .navigation .recenter { bottom: calc(100% + 9px); }
+  .stick { width: clamp(92px,28dvh,116px); }
+  .boatHud { bottom: max(10px,env(safe-area-inset-bottom)); gap:5px; }
+  .boatHud:has(.stick) .boatStatus { place-self:end; min-height:44px; }
+  .beach .boatActions button { min-height:44px; font-size:14px; }
+  .boatActions { gap:6px; }
+}
+@media (pointer:coarse) and (max-width:350px) {
+  .navigation .hint { font-size:10.5px; }
+  .navigation button[data-beach-go] { font-size:10.5px; }
+  .inspectTools { gap:4px; }
+  .beach .inspectTools button { font-size:13px; padding: 0 7px; }
+}
+
+@media (pointer: coarse), (any-pointer: coarse) {
+  .boatStatus small[data-boat-distance] { display:block; font-size:10px; }
+}
+@media (pointer: coarse) and (max-width:430px) {
+  .header h1 { left:50%; font-size:21px; }
+  .header .tools { gap:5px; }
+}
+@media (pointer: coarse) and (max-width:357px) {
+  .header h1 { left:44%; font-size:18px; }
+}

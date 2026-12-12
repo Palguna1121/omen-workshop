@@ -7,8 +7,10 @@ import { sfx } from "@/game/audio/sound";
 import { Segmented, Slider, Switch } from "./Controls";
 import { Dialog } from "./Dialog";
 import { Icon } from "./Icon";
+import { DisplaySettings } from "./AppDisplay";
 
 const tabs = [
+  { id: "display", label: "Layar" },
   { id: "graphics", label: "Grafis" },
   { id: "audio", label: "Suara" },
   { id: "controls", label: "Kontrol" },
@@ -86,7 +88,7 @@ const bindings = [
   ["Space", "Lompat"],
   ["E", "Aksi / berdiri"],
   ["M atau Alt", "Kunci / lepas kursor"],
-  ["Tab", "Peta / Pantai Bara"],
+  ["Tab", "Peta Workshop"],
   ["G", "Arcade Senja"],
   ["Esc", "Pengaturan"],
 ] as const;
@@ -161,7 +163,7 @@ function CrystalsTab() {
 /** Panel pengaturan (Esc / tombol pengaturan); kontrol kustom tanpa elemen form bawaan browser. */
 export function SettingsPanel() {
   const open = useGameStore((s) => s.menuOpen);
-  const [tab, setTab] = useState<Tab>("graphics");
+  const [tab, setTab] = useState<Tab>("display");
   if (!open) return null;
   return (
     <Dialog title="Pengaturan" subtitle="Workshop Omen" onClose={() => useGameStore.getState().toggleMenu()}>
@@ -182,6 +184,7 @@ export function SettingsPanel() {
         ))}
       </div>
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+        {tab === "display" && <DisplaySettings />}
         {tab === "graphics" && <GraphicsTab />}
         {tab === "audio" && <AudioTab />}
         {tab === "controls" && <ControlsTab />}

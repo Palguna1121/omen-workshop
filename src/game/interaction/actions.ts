@@ -64,7 +64,7 @@ export function interact(id: SpotId | null) {
       sfx("teleport");
       break;
     case "travel":
-      runtime.travelToBeach?.();
+      runtime.openArcade?.();
       break;
     case "knock": {
       const count = state.knock();

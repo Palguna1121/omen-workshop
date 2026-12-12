@@ -7,7 +7,7 @@ import { enableAudioFromGesture, muteAudio } from "../../audio/AudioHelper";
 import { sfx } from "../../audio/sound";
 import { cast, fisheries, land, loadBag, saveBag, sell, tackle, tiers, type Bag, type FishingRun, type Phase } from "./angling";
 import { Pier } from "./Pier";
-import { spots, spotIds, type SpotId } from "../spots";
+import { fishingName, isBoatFishingSpot, spots, spotIds, type FishingLocation, type SpotId } from "../spots";
 import type { LiveFishing } from "./pose";
 import { BaitArt, FishArt, Shell } from "./TackleArt";
 import { Book, Shop } from "./Vendor";
@@ -21,10 +21,11 @@ type Props = {
   initialView: "shop" | "fish";
   onClose: () => void;
   onInspect?: () => void;
-  spot?: SpotId;
+  spot?: FishingLocation;
   live?: LiveFishing;
   onTravel?: (id: SpotId) => void;
   onStageChange?: (show: boolean) => void;
+  lookControl?: ReactNode;
   lockControl?: ReactNode;
   weatherControl?: ReactNode;
   fpsControl?: ReactNode;
@@ -44,7 +45,7 @@ const guide = {
   paused: ["Mancing dijeda", "Lanjutkan saat siap. Umpan terpakai jika kamu keluar sekarang.", "Lanjutkan"],
 } as const;
 
-export default function Fishing({ initialView, onClose, live, spot, onTravel, onStageChange, lockControl, weatherControl, fpsControl, onInspect }: Props) {
+export default function Fishing({ initialView, onClose, live, spot, onTravel, onStageChange, lookControl, lockControl, weatherControl, fpsControl, onInspect }: Props) {
   const [view, setView] = useState<View>(initialView);
   const [picker, setPicker] = useState(false);
   const [bag, setBag] = useState(loadBag);
@@ -69,10 +70,11 @@ export default function Fishing({ initialView, onClose, live, spot, onTravel, on
   const active = phase !== "ready" && phase !== "caught" && phase !== "lost" && phase !== "missed";
   const choosing = view === "fish" && Boolean(onTravel) && (picker || !spot);
   const atWater = view === "fish" && !!live && !!spot && !choosing;
-  const viewName = choosing ? "Pilih spot" : view === "fish" && spot ? spots[spot].name : names[view];
+  const viewName = choosing ? "Pilih spot" : view === "fish" && spot ? fishingName(spot) : names[view];
   const playing = active && !paused;
   const state = paused ? "paused" : phase;
-  const [title, hint, button] = guide[state];
+  const [title, hint, button] = state === "baiting" && isBoatFishingSpot(spot)
+    ? ["Ambil joran & pasang umpan", "Omen mengambil joran dari sisi perahu tanpa berdiri.", "Siapkan joran…"] : guide[state];
   const gear = tackle(bag);
   const catchFish = phase === "caught" && run ? run.fish : null;
   const tier = run && tiers[run.fish.tier];
@@ -271,7 +273,7 @@ export default function Fishing({ initialView, onClose, live, spot, onTravel, on
           <Icon name={audio ? "sound" : "mute"} />
         </button>
         <button type="button" className={styles.icon} data-fishing-close=""
-          aria-label={playing ? "Jeda mancing" : picker && spot ? "Kembali ke dermaga" : "Kembali ke pantai"} onClick={closeOrPause}>
+          aria-label={playing ? "Jeda mancing" : picker && spot ? "Kembali ke dermaga" : isBoatFishingSpot(spot) ? "Kembali ke perahu" : "Kembali ke pantai"} onClick={closeOrPause}>
           {playing ? <span aria-hidden="true">Ⅱ</span> : <Icon name="close" />}
         </button>
       </header>
@@ -288,6 +290,7 @@ export default function Fishing({ initialView, onClose, live, spot, onTravel, on
         <span data-current={phase === "reeling" || phase === "landing"}>3 · Gulung</span>
       </div>}
 
+      {atWater && !paused && lookControl}
       {view === "shop" && <>
         {onInspect && <button type="button" className={styles.inspectShop} data-inspect-shop="" onClick={onInspect}>Lihat kedai dari dekat</button>}
         <Shop bag={bag} update={save} />
@@ -343,7 +346,7 @@ export default function Fishing({ initialView, onClose, live, spot, onTravel, on
               aria-describedby="fishing-hint" aria-disabled={playing && phase !== "bite" && phase !== "reeling"}
               onContextMenu={e => e.preventDefault()}
               onPointerDown={e => {
-                if (!e.isPrimary || e.button !== 0) return;
+                if ((!e.isPrimary && e.pointerType !== "touch") || e.button !== 0) return;
                 clickStarted.current = !playing;
                 if (!playing) return;
                 if (!document.pointerLockElement) e.currentTarget.setPointerCapture(e.pointerId);

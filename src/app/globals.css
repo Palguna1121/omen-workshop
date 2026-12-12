@@ -1738,3 +1738,77 @@ body {
 
 /* A single DOM marker projected from the live camera, without a nested React root. */
 .game-canvas > .world-marker-projected { position: absolute; inset: 0 auto auto 0; z-index: 5; visibility: hidden; }
+
+/* Touch controls live at the thumb edges without consuming the scene's swipe
+   surface in the middle. Actual browser viewport and notch insets both apply. */
+.game-shell .mobile-controls {
+  position:absolute;
+  bottom:calc(10px + env(safe-area-inset-bottom));
+  left:calc(12px + env(safe-area-inset-left));
+  right:calc(12px + env(safe-area-inset-right));
+  height:auto;
+  grid-template-columns:auto auto;
+  justify-content:space-between;
+  align-items:end;
+  z-index:18;
+  pointer-events:none;
+}
+.game-shell .mobile-move-bank, .game-shell .mobile-action-bank { display:grid; justify-items:center; gap:5px; }
+.game-shell .mobile-action-bank { justify-items:stretch; }
+.game-shell .mobile-action-row { display:grid; grid-template-columns:1fr 1fr; gap:5px; }
+.game-shell .mobile-controls :is(.touch-interact,.touch-jump,.touch-run,.touch-look,.joystick) {
+  position:static;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:5px;
+  border:1px solid #e7d4fa5c;
+  color:#fff1e4;
+  background:#21162ef0;
+  border-radius:13px;
+  box-shadow:0 3px 9px #0e0a1b6b;
+  backdrop-filter:none;
+  pointer-events:auto;
+  user-select:none;
+  -webkit-user-select:none;
+}
+.game-shell .mobile-controls button { min-height:46px; min-width:58px; width:auto; height:auto; padding:0 9px; font:650 12px var(--sans); touch-action:manipulation; }
+.game-shell .mobile-controls .touch-interact:not(:disabled), .game-shell .touch-run[aria-pressed="true"] { background:#ffc980; color:#2b173b; }
+.game-shell .mobile-controls button:disabled { opacity:.64; }
+.game-shell .mobile-controls .joystick { width:clamp(84px,24vw,105px); height:clamp(84px,24vw,105px); border-radius:50%; touch-action:none; }
+.game-shell .mobile-controls .joystick span { width:38%; height:38%; border-radius:50%; }
+.game-shell .mobile-stick-label { color:#fff1e4; font:650 10px var(--sans); text-shadow:0 1px 4px #130b23; }
+.game-shell .mobile-controls .touch-look { min-height:57px; width:100%; cursor:grab; font:650 11px var(--sans); touch-action:none; }
+.game-shell .touch-look > span { font-size:17px; color:#a4f0eb; }
+.game-shell .touch-look:active { cursor:grabbing; }
+.game-shell .mobile-controls button:focus-visible { outline:2px solid #9bf3e9; outline-offset:2px; }
+@media (any-pointer: coarse), (max-width:600px) {
+  .game-shell.phase-playing { min-height:0; height:100dvh; }
+  .game-shell .mobile-controls { display:grid; }
+  .game-shell.phase-playing .interaction-prompt { bottom:calc(159px + env(safe-area-inset-bottom)); }
+  .game-shell.phase-playing .interaction-prompt kbd { display:none; }
+  .game-shell.phase-playing .interaction-prompt .explore-hint { display:none; }
+  .game-shell.phase-playing .toast { bottom:calc(181px + env(safe-area-inset-bottom)); }
+  .game-shell :is(.widget-tl,.widget-tr) { top:calc(10px + env(safe-area-inset-top)); }
+  .game-shell .widget-tl { left:calc(9px + env(safe-area-inset-left)); }
+  .game-shell .widget-tr { right:calc(9px + env(safe-area-inset-right)); }
+  .game-shell .icon-widget { width:44px; height:44px; }
+  .game-shell .controls-guide { display:none; }
+}
+@media (any-pointer: coarse) and (max-height:510px) {
+  .game-shell .mobile-controls .joystick { width:80px; height:80px; }
+  .game-shell .mobile-controls .touch-look { min-height:48px; }
+  .game-shell .mobile-stick-label { display:none; }
+  .game-shell.phase-playing .interaction-prompt { bottom:calc(105px + env(safe-area-inset-bottom)); }
+  .game-shell.phase-playing .toast { bottom:calc(131px + env(safe-area-inset-bottom)); }
+  .game-shell .minimap-slot { display:none; }
+}
+@media (max-width:380px) {
+  .game-shell .widget-actions { gap:4px; }
+  .game-shell .location { max-width:calc(100vw - 193px); }
+  .game-shell .location span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tabs button { padding-inline:6px; }
+}
+@media (max-width:350px) {
+  .game-shell .location small { display:none; }
+}

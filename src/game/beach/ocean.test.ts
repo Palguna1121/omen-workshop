@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defaultWind, surfaceHeight, windAmount, windMap } from "./ocean";
+import { defaultWind, harbourSwell, surfaceHeight, windAmount, windMap } from "./ocean";
 import { spots } from "./spots";
 
 test("sheltered float lanes stay at the gameplay waterline for every spot", () => {
@@ -15,11 +15,11 @@ test("sheltered float lanes stay at the gameplay waterline for every spot", () =
 test("swell moves the moored boat and is bounded and continuous at the sheltered edge", () => {
   const samples = Array.from({ length: 80 }, (_, i) => surfaceHeight(-7.58, -16, i / 20));
   assert.ok(Math.max(...samples) - Math.min(...samples) > 0.08);
-  for (const z of [-13.7001, -16, -23, -40, -56])
+  for (const z of [-13.7001, -16, -23, -40, -56, -78, -122])
     for (const t of [0, 1, 10, 250]) {
       const height = surfaceHeight(3.2, z, t);
       assert.ok(Number.isFinite(height) && Math.abs(height) < 1.5);
-      if (z > -13.71 || z < -53) assert.ok(Math.abs(height) < 1e-6);
+      if (z > -13.71 || z < -117) assert.ok(Math.abs(height) < 1e-6);
     }
 });
 
@@ -41,7 +41,7 @@ test("default wind preserves the old wave and boat heights; invalid settings can
   assert.equal(windAmount(Number.NaN), defaultWind);
   assert.equal(windAmount(Infinity), defaultWind);
   assert.ok(Math.abs(surfaceHeight(-7.58, -16, 3.14) + .08505219223900307) < 1e-8);
-  assert.ok(Math.abs(surfaceHeight(2, -24, 5, 1) - .6337281683889164) < 1e-8);
+  assert.ok(Math.abs(surfaceHeight(2, -24, 5, 1) - .6337281683889164 * harbourSwell(2,-24)) < 1e-8);
 });
 
 test("wind changes swell independently of weather without swapping phase under a moving boat", () => {
@@ -58,5 +58,24 @@ test("wind changes swell independently of weather without swapping phase under a
         assert.equal(Math.sign(calm), Math.sign(fierce));
       }
     }
+  }
+});
+
+test("sea route tempers the largest swells without flattening the basin", () => {
+  assert.ok(harbourSwell(2,-25) > .28 && harbourSwell(2,-25) < .38);
+  assert.equal(harbourSwell(22,-25),1);
+  assert.equal(harbourSwell(-7.58,-16),1);
+  for(let x=-11;x<=11;x+=1) for(let t=0;t<6;t+=.11) {
+    const center = surfaceHeight(x,-26,t,1,1);
+    assert.ok(Math.abs(center)<.94);
+  }
+});
+
+test("ocean past the original bay has moving, navigable waves and no seam", () => {
+  for(const [x,z] of [[5,-40],[22,-54],[-28,-71],[0,-79]]) {
+    const samples=Array.from({length:120},(_,i)=>surfaceHeight(x,z,i/20,1,1));
+    assert.ok(Math.max(...samples)-Math.min(...samples) > .3);
+    assert.ok(samples.every(h=>Math.abs(h)< 2.65));
+    for(let t=0;t<4;t+=.31) assert.ok(Math.abs(surfaceHeight(x,z-.001,t,1,1) - surfaceHeight(x,z+.001,t,1,1))<.009);
   }
 });

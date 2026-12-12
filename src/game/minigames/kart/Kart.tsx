@@ -1,14 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSettings } from "../../../store/settingsStore";
 import { useGameStore } from "../../../store/gameStore";
 import { Icon } from "../../../ui/Icon";
+import { ArcadeDisplay } from "../ArcadeDisplay";
 import { KartAudio } from "./audio";
+import { DrivePad } from "./drivePad";
+import { TouchPad } from "./TouchPad";
 import { Circuit } from "./Circuit";
 import { loadBuild, models, saveBuild, type Build } from "./garage";
 import { GaragePanel } from "./GaragePanel";
-import { begin, controls, formatTime, IMPACT_TIME, lap, newRace, NOS_TICKS, setControl, togglePause, type Controls, type Race } from "./race";
+import { begin, formatTime, IMPACT_TIME, lap, newRace, NOS_TICKS, togglePause, type Controls, type Race } from "./race";
 import { LAPS, LENGTH, sample } from "./track";
 import styles from "./Kart.module.css";
 
@@ -57,29 +60,6 @@ function MiniMap({ state }: { state: ReturnType<typeof snapshot> }) {
   );
 }
 
-function Control({ command, label, input, children, enabled = true }: {
-  command: keyof Controls; label: string; input: Controls; children: React.ReactNode; enabled?: boolean;
-}) {
-  const release = (event: PointerEvent<HTMLButtonElement>) => {
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-    setControl(input, command, false);
-    delete event.currentTarget.dataset.held;
-  };
-  return (
-    <button type="button" aria-label={label} className={styles[command]} disabled={!enabled}
-      onPointerDown={(event) => {
-        event.preventDefault();
-        event.currentTarget.setPointerCapture(event.pointerId);
-        event.currentTarget.dataset.held = "true";
-        setControl(input, command, true);
-      }}
-      onLostPointerCapture={release} onPointerCancel={release} onPointerUp={release}
-      onContextMenu={(event) => event.preventDefault()}
-      onClick={(event) => { if (command === "pulse" && event.detail === 0) setControl(input, "pulse", true); }}
-    >{children}</button>
-  );
-}
-
 function SpeedLines() {
   return (
     <svg className={styles.speedLines} viewBox="0 0 1000 600" preserveAspectRatio="none" aria-hidden="true">
@@ -91,7 +71,7 @@ function SpeedLines() {
 
 export default function Kart({ onExit, audioEnabled = false }: { onExit: () => void; audioEnabled?: boolean }) {
   const [race] = useState(newRace);
-  const [input] = useState(controls);
+  const [drive] = useState(() => new DrivePad());
   const [state, setState] = useState(() => snapshot(race));
   const [best, setBest] = useState(bestTime);
   const [build, setBuild] = useState(loadBuild);
@@ -141,21 +121,21 @@ export default function Kart({ onExit, audioEnabled = false }: { onExit: () => v
   }, [race, sound]);
 
   const reset = useCallback(() => {
-    Object.assign(input, controls());
+    drive.reset();
     begin(race);
     if (enabled) void sound.start(race).then(setEnabled);
     update();
     root.current?.focus();
-  }, [input, race, update, enabled, sound]);
+  }, [drive, race, update, enabled, sound]);
 
   const pause = useCallback(() => {
-    Object.assign(input, controls());
+    drive.reset();
     togglePause(race);
     if (race.phase === "paused") sound.suspend();
     else if (enabled) void sound.start(race).then(setEnabled);
     setState(snapshot(race));
     root.current?.focus();
-  }, [input, race, sound, enabled]);
+  }, [drive, race, sound, enabled]);
 
   const loseContext = useCallback(() => {
     if (race.phase === "countdown" || race.phase === "racing") pause();
@@ -188,12 +168,12 @@ export default function Kart({ onExit, audioEnabled = false }: { onExit: () => v
         else if (race.phase === "paused") pause();
       } else if (KEY[code] && (race.phase === "racing" || race.phase === "countdown")) {
         event.preventDefault();
-        if (code !== "Space" || !event.repeat) setControl(input, KEY[code], true);
+        if (code !== "Space" || !event.repeat) drive.keyboard(KEY[code], true);
       }
     };
     const up = (event: KeyboardEvent) => {
       const action = KEY[event.code];
-      if (action && !(action === "nos" && event.shiftKey)) setControl(input, action, false);
+      if (action && !(action === "nos" && event.shiftKey)) drive.keyboard(action, false);
     };
     const away = () => {
       if (race.phase === "racing" || race.phase === "countdown") pause();
@@ -203,21 +183,23 @@ export default function Kart({ onExit, audioEnabled = false }: { onExit: () => v
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     window.addEventListener("blur", away);
+    window.addEventListener("pagehide", away);
     document.addEventListener("visibilitychange", visibility);
     return () => {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", away);
+      window.removeEventListener("pagehide", away);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [input, race, onExit, lost, reset, pause, sound, garage]);
+  }, [drive, race, onExit, lost, reset, pause, sound, garage]);
 
   useEffect(() => () => sound.close(), [sound]);
 
   return (
-    <main className={styles.race} data-reduced={reduced} data-model={shown.model} data-paint={shown.paint} data-rim={shown.rim} ref={root} tabIndex={-1} aria-label="Turbo Tabrak">
+    <main className={styles.race} data-race-phase={state.phase} data-reduced={reduced} data-model={shown.model} data-paint={shown.paint} data-rim={shown.rim} ref={root} tabIndex={-1} aria-label="Turbo Tabrak">
       <div className={styles.scene}>
-        {!lost && <Circuit build={shown} inspection={garage ? angle * Math.PI / 180 : null} race={race} keys={input} reduced={reduced} onStep={update} running={active} resolution={resolution} onLost={loseContext} />}
+        {!lost && <Circuit build={shown} inspection={garage ? angle * Math.PI / 180 : null} race={race} keys={drive.input} reduced={reduced} onStep={update} running={active} resolution={resolution} onLost={loseContext} />}
       </div>
       {garage && <GaragePanel build={draft} change={setDraft} angle={angle} rotate={setAngle}
         apply={apply} cancel={() => setDraft(null)} />}
@@ -226,6 +208,7 @@ export default function Kart({ onExit, audioEnabled = false }: { onExit: () => v
           <span aria-hidden="true">←</span> <span>Arcade</span>
         </button>
         <div className={styles.tools}>
+          {state.phase === "ready" && !lost && <ArcadeDisplay />}
           <button type="button" aria-label={enabled ? "Matikan suara" : "Nyalakan suara"} aria-pressed={enabled}
             onClick={async () => {
               if (enabled) { sound.close(); setEnabled(false); }
@@ -259,7 +242,7 @@ export default function Kart({ onExit, audioEnabled = false }: { onExit: () => v
             </button>
           </div>
           <p className={styles.keys}><kbd>W</kbd> Gas <kbd>A</kbd><kbd>D</kbd> Setir <kbd>S</kbd> Rem <kbd>Shift</kbd> NOS <kbd>Spasi</kbd> Pulse</p>
-          <p className={styles.touchHelp}>Tahan Gas atau NOS sambil menyetir dengan tombol arah.</p>
+          <p className={styles.touchHelp}>Jempol kiri untuk setir. Tahan Gas, lalu geser ke NOS atau Rem.</p>
         </div>
       </section>}
       {active && !lost && <>
@@ -288,22 +271,7 @@ export default function Kart({ onExit, audioEnabled = false }: { onExit: () => v
           <span><kbd>W</kbd> Gas <kbd>A</kbd><kbd>D</kbd> Setir <kbd>S</kbd> Rem</span>
           <span className={styles.charge} data-active={state.charged}><Icon name="crystal" size={17} /> {state.charged ? "Pulse siap" : "Cari kristal"} <kbd>Spasi</kbd></span>
         </div>
-        <div className={styles.touch}>
-          <div>
-            <Control command="pulse" label="Pakai Pulse" input={input} enabled={state.charged}><Icon name="crystal" size={18} /> Pulse</Control>
-            <Control command="left" label="Belok kiri" input={input}><span aria-hidden="true">←</span></Control>
-            <Control command="right" label="Belok kanan" input={input}><span aria-hidden="true">→</span></Control>
-          </div>
-          <div>
-            <Control command="nos" label="Tahan NOS" input={input} enabled={state.nos > 0}>
-              <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" fill="currentColor">
-                <path d="M3 2h6l5 8-5 8H3l5-8zm8 0h4l5 8-5 8h-4l5-8z"/>
-              </svg> NOS
-            </Control>
-            <Control command="brake" label="Rem" input={input}>Rem</Control>
-            <Control command="gas" label="Gas" input={input}>Gas</Control>
-          </div>
-        </div>
+        <TouchPad drive={drive} hasNos={state.nos > 0} charged={state.charged} />
       </>}
       {!garage && (lost || state.phase === "paused" || state.phase === "finish") && <div className={styles.shade}>
         <section className={styles.panel}>
@@ -314,6 +282,7 @@ export default function Kart({ onExit, audioEnabled = false }: { onExit: () => v
             {state.phase === "finish" && <p>{state.bumps} senggolan{state.bestLap > 0 ? " · Lap terbaik " + formatTime(state.bestLap) : ""}</p>}
             {state.phase === "paused" && <button type="button" className={styles.primary} onClick={pause}>Lanjutkan</button>}
             <button type="button" className={state.phase === "finish" ? styles.primary : styles.secondary} onClick={reset}>Balap lagi</button>
+            {state.phase === "paused" && <ArcadeDisplay className={styles.secondary} showLabel />}
             {state.phase === "finish" && <button type="button" aria-label="Garasi" className={styles.secondary} onClick={openGarage}>Garasi · {models[build.model].name}</button>}
           </>}
           <button type="button" className={styles.secondary} onClick={onExit}>Kembali ke Arcade</button>

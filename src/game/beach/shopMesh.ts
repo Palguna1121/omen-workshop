@@ -9,12 +9,12 @@ const tau = 2 * Math.PI;
 // One indexed, vertex-painted mesh. Profiles share edge vertices, whereas
 // board faces meet at a hard edge. No per-prop materials, lights or textures.
 export class ShopMesh {
-  private readonly xyz: number[] = [];
-  private readonly tint: number[] = [];
-  private readonly faces: number[] = [];
-  private readonly paints = new Map<string, Color>();
+  protected readonly xyz: number[] = [];
+  protected readonly tint: number[] = [];
+  protected readonly faces: number[] = [];
+  protected readonly paints = new Map<string, Color>();
 
-  private point(p: P, paint: string | Color) {
+  protected point(p: P, paint: string | Color) {
     let c: Color;
     if (typeof paint === "string") {
       c = this.paints.get(paint) ?? new Color(paint);
@@ -44,7 +44,7 @@ export class ShopMesh {
     }
   }
 
-  private bridge(a: number, b: number, n: number) {
+  protected bridge(a: number, b: number, n: number) {
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
       this.faces.push(a+i, a+j, b+i, a+j, b+j, b+i);
@@ -120,11 +120,16 @@ export class ShopMesh {
     g.dispose();
   }
 
-  finish(center: number) {
+  protected indexedGeometry() {
     const geometry = new BufferGeometry();
     geometry.setIndex(this.faces);
     geometry.setAttribute("position", new Float32BufferAttribute(this.xyz, 3));
     geometry.computeVertexNormals();
+    return geometry;
+  }
+
+  finish(center: number) {
+    const geometry = this.indexedGeometry();
     const normals = geometry.getAttribute("normal");
     // Soft key from the left, cool reflected water and amber spill beneath
     // the pendant lights. Baked once, including on low graphics settings.

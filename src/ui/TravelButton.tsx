@@ -4,10 +4,10 @@ import { closeAudio } from "@/game/audio/sound";
 import { releasePointer } from "@/game/camera/pointerLock";
 import { runtime } from "@/game/runtime";
 import { useGameStore } from "@/store/gameStore";
-import { useArcade, type Destination } from "./arcadeContext";
+import { useArcade } from "./arcadeContext";
 import { Icon } from "./Icon";
 
-export function useTravel(destination: Destination) {
+export function useTravel() {
   const travel = useArcade();
   return useCallback(() => {
     if (!travel) return;
@@ -19,30 +19,28 @@ export function useTravel(destination: Destination) {
     state.setPointerLocked(false);
     state.toggleMap(false);
     runtime.mobile.x = runtime.mobile.y = 0;
+    runtime.mobile.sprint = false;
     runtime.jumpRequested = false;
     runtime.speed = 0;
-    travel.open(destination, () => {
+    travel.open(() => {
       if (state.phase === "playing") runtime.teleport = { position, yaw };
       if (soundWasOn) void enableAudioFromGesture({ respectMute: true });
     }, () => {
       useGameStore.getState().setAudio(false);
       void closeAudio();
     }, soundWasOn);
-  }, [destination, travel]);
+  }, [travel]);
 }
 
-export function TravelButton({ destination, compact = false, map = false }: {
-  destination: Destination; compact?: boolean; map?: boolean;
-}) {
+export function TravelButton({ compact = false }: { compact?: boolean }) {
   const travel = useArcade();
   const trigger = useRef<HTMLButtonElement>(null);
-  const open = useTravel(destination);
-  const returning = travel?.returning === destination;
+  const open = useTravel();
   useEffect(() => {
-    if (returning) trigger.current?.focus();
-  }, [returning]);
+    if (trigger.current && travel?.takeReturnFocus()) trigger.current.focus({ preventScroll: true });
+  }, [travel]);
   useEffect(() => {
-    if (!compact || !travel || destination !== "arcade") return;
+    if (!compact || !travel) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.code !== "KeyG" || event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
           (event.target instanceof HTMLElement && event.target.closest("input,textarea,select,[contenteditable=true]"))) return;
@@ -51,18 +49,15 @@ export function TravelButton({ destination, compact = false, map = false }: {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [compact, destination, open, travel]);
+  }, [compact, open, travel]);
   if (!travel) return null;
-  const arcade = destination === "arcade";
-  const name = arcade ? "Arcade Senja" : "Pantai Bara";
   return (
-    <button type="button" ref={trigger} onClick={open} data-destination={destination}
-      className={compact ? "widget icon-widget arcade-widget" : map ? "map-destination" : "arcade-trigger"}
+    <button type="button" ref={trigger} onClick={open} data-destination="arcade"
+      className={compact ? "widget icon-widget arcade-widget" : "arcade-trigger"}
       aria-label={compact ? "Buka Arcade Senja (G)" : undefined}
       data-tip={compact ? "Arcade Senja · G" : undefined}>
-      <Icon name={arcade ? "arcade" : "beach"} size={19} />
-      {!compact && (map ? <span><b>{name}</b><small>Api unggun, toko, dan dermaga pancing</small></span> : name)}
-      {map && <Icon name="arrow" size={18} />}
+      <Icon name="arcade" size={19} />
+      {!compact && "Arcade Senja"}
     </button>
   );
 }

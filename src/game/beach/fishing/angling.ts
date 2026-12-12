@@ -1,4 +1,4 @@
-import type { SpotId } from "../spots";
+import { isBoatFishingSpot, type FishingLocation } from "../spots";
 
 // Semua harga dalam kerang yang diperoleh di Pantai Bara. Tidak ada pembelian uang asli.
 export const tiers = [
@@ -144,20 +144,23 @@ export function tackle(bag: Bag) {
   };
 }
 
-// Joran dan umpan bekerja di ketiga spot. Tiap perairan mengubah arus dan peluang,
+// Joran dan umpan bekerja di semua spot. Tiap perairan mengubah arus dan peluang,
 // bukan mengunci spesies atau memaksa pemain membeli perlengkapan.
 export const fisheries = {
   pier: { pull: 1, width: 0, odds: [1, 1, 1, 1, 1], preferred: 0.5, description: "Arus seimbang. Semua jenis ikan." },
   cove: { pull: 0.84, width: 0.035, odds: [0.86, 1.23, 1.36, 0.76, 0.85], preferred: 0.72, description: "Arus tenang. Pari dan Koi lebih sering." },
   reef: { pull: 1.09, width: -0.015, odds: [0.74, 1.2, 1.12, 1.48, 1.9], preferred: 0.3, description: "Arus deras. Peluang Super & Legendary naik." },
+  offshore: { pull: 1.19, width: -0.019, odds: [0.59, .92, 1.32, 1.72, 2.18], preferred: .42, description: "Ombak lepas pantai. Ikan langka lebih sering, tapi lebih kuat." },
+  bluewater: { pull: 1.24, width: -.023, odds: [.50,.82,1.32,1.88,2.5], preferred: .58, description: "Laut lepas. Pertarungan lebih berat; peluang ikan langka lebih baik." },
 } as const;
+export const boatPickupDuration = .72;
 export const durations = { baiting: 1.12, casting: 1.04, landing: 1.18 } as const;
 
-export function tierWeights(rod: Rod, bait: Bait, spot: SpotId = "pier") {
+export function tierWeights(rod: Rod, bait: Bait, spot: FishingLocation = "pier") {
   return tiers.map((t, i) => t.weight * Math.pow(rod.luck * bait.luck, i) * fisheries[spot].odds[i]);
 }
 
-export function rollFish(rod: Rod, bait: Bait, random: () => number, spot: SpotId = "pier"): Fish {
+export function rollFish(rod: Rod, bait: Bait, random: () => number, spot: FishingLocation = "pier"): Fish {
   const weights = tierWeights(rod, bait, spot);
   let draw = random() * weights.reduce((sum, weight) => sum + weight, 0);
   let tier = 0;
@@ -187,7 +190,7 @@ export class FishingRun {
     readonly length: number,
     readonly delay: number,
     private readonly rhythm: number,
-    readonly spot: SpotId = "pier",
+    readonly spot: FishingLocation = "pier",
   ) {
     this.width = 0.38 - fish.tier * 0.052 + rod.width + fisheries[spot].width;
     this.hookTime = 2.35 - fish.tier * 0.29 + rod.hook;
@@ -209,7 +212,7 @@ export class FishingRun {
       const dt = Math.min(left, 1 / 120);
       this.elapsed += dt;
       if (this.phase === "baiting" || this.phase === "casting" || this.phase === "landing") {
-        if (this.elapsed < durations[this.phase]) continue;
+        if (this.elapsed < durations[this.phase] + (this.phase === "baiting" && isBoatFishingSpot(this.spot) ? boatPickupDuration : 0)) continue;
         this.phase = this.phase === "baiting" ? "casting" : this.phase === "casting" ? "waiting" : "caught";
         this.elapsed = 0;
         return;
@@ -246,7 +249,7 @@ export class FishingRun {
 }
 
 // Satu lemparan menghabiskan tepat satu umpan premium, termasuk jika tali kemudian putus.
-export function cast(bag: Bag, random: () => number = Math.random, spot: SpotId = "pier") {
+export function cast(bag: Bag, random: () => number = Math.random, spot: FishingLocation = "pier") {
   const { rod, bait } = tackle(bag);
   const lesson = !Object.keys(bag.book).length && !rod.price && !bait.price;
   const fish = lesson ? species[random() < fisheries[spot].preferred ? 0 : 1] : rollFish(rod, bait, random, spot);

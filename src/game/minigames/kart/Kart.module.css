@@ -3,10 +3,10 @@
   --plum: #21172e;
   --glass: #20152ee8;
   --edge: clamp(14px, 2.6vw, 38px);
-  --left: max(var(--edge), env(safe-area-inset-left));
-  --right: max(var(--edge), env(safe-area-inset-right));
-  --top: max(var(--edge), env(safe-area-inset-top));
-  --bottom: max(var(--edge), env(safe-area-inset-bottom));
+  --left: max(var(--edge), calc(env(safe-area-inset-left) + 10px));
+  --right: max(var(--edge), calc(env(safe-area-inset-right) + 10px));
+  --top: max(var(--edge), calc(env(safe-area-inset-top) + 10px));
+  --bottom: max(var(--edge), calc(env(safe-area-inset-bottom) + 10px));
   --outline: 1px solid #f9dfc534;
   position: fixed;
   inset: 0;
@@ -14,6 +14,7 @@
   background: #2e233f;
   outline: none;
   touch-action: none;
+  -webkit-touch-callout: none;
   user-select: none;
   overflow: hidden;
   color: #fff4e9;
@@ -34,10 +35,12 @@
   justify-content: center;
   gap: 9px;
   font-weight: 800;
-  touch-action: none;
+  touch-action: manipulation;
   transition: transform .13s ease, background .13s;
 }
-.race button:hover:not(:disabled) { background: #463351; }
+@media (hover: hover) and (pointer: fine) {
+  .race button:hover:not(:disabled) { background: #463351; }
+}
 .race button:active:not(:disabled), .race button[data-held] { transform: scale(.94); }
 .race button:disabled { cursor: default; }
 .top {
@@ -48,12 +51,12 @@
 .top button { pointer-events: auto; }
 .back span:first-child { font: 23px/1 var(--sans); }
 .tools { display: flex; gap: 8px; }
-.tools button { width: 46px; padding: 0; }
+.tools > button { width: 46px; padding: 0; }
 .intro {
   position: absolute; inset: 0;
   display: flex; flex-direction: column; justify-content: center;
   align-items: flex-start; gap: clamp(20px, 4vh, 38px);
-  padding: max(72px, calc(var(--top) + 48px)) max(5.4vw, var(--left)) var(--bottom);
+  padding: max(72px, calc(var(--top) + 48px)) max(5.4vw, var(--right)) var(--bottom) max(5.4vw, var(--left));
   background: linear-gradient(90deg, #180f27fa 0, #20142ed4 21%, #26152c75 42%, transparent 63%);
   pointer-events: none;
 }
@@ -77,7 +80,9 @@
 }
 .startBlock { display: grid; gap: 14px; }
 .race .primary { color: #102832; background: var(--mint); min-height: 56px; padding: 0 26px; gap: 32px; font-size: 16px; pointer-events: auto; border: 0; }
-.race .primary:hover:not(:disabled) { background: #adfff0; transform: translateY(-2px); }
+@media (hover: hover) and (pointer: fine) {
+  .race .primary:hover:not(:disabled) { background: #adfff0; transform: translateY(-2px); }
+}
 .actions { display: flex; gap: 10px; align-items: stretch; }
 .actions .garageButton { pointer-events: auto; text-align: left; min-height: 48px; gap: 10px; }
 .garageButton span { display: grid; line-height: 1.1; gap: 3px; font-size: 15px; }
@@ -132,11 +137,11 @@
 .charge[data-active="true"] { color: var(--mint); }
 .shade {
   position: absolute; inset: 0; z-index: 4; display: grid; place-items: center;
-  padding: max(12px, env(safe-area-inset-top)) var(--right) max(12px, env(safe-area-inset-bottom)) var(--left);
+  padding: var(--top) var(--right) var(--bottom) var(--left);
   background: #170f267a; overflow-y: auto; touch-action: pan-y;
 }
 .panel {
-  display: grid; gap: 10px; padding: clamp(20px, 4vw, 36px); background: #211831f5;
+  display: grid; gap: 10px; margin-block: auto; padding: clamp(20px, 4vw, 36px); background: #211831f5;
   max-width: 430px; width: 100%; border-radius: 26px; border: var(--outline);
   box-shadow: 0 20px 55px #170d2a70;
 }
@@ -147,25 +152,39 @@
 @media (any-pointer: coarse), (max-width: 780px) {
   .desktop, .keys { display: none; }
   .touchHelp { display: block; font-size: 12px; line-height: 1.4; }
-  .touch { left: var(--left); bottom: var(--bottom); right: var(--right); display: flex; align-items: end; justify-content: space-between; }
-  .touch > div { display: flex; gap: 8px; align-items: end; position: relative; }
-  .touch button {
-    width: clamp(52px, 16vw, 72px); height: clamp(56px, 15vw, 72px); padding: 0;
-    pointer-events: auto; border-radius: 21px; font-size: 15px; box-shadow: 0 4px 11px #110e284f;
+  .touch {
+    --key: clamp(54px, 16.6vw, 74px);
+    --gap: clamp(8px, 2.25vw, 12px);
+    --gutter: clamp(14px, 4vw, 52px);
+    left: max(var(--left), var(--gutter));
+    right: max(var(--right), var(--gutter));
+    bottom: max(var(--bottom), clamp(18px, 3.5dvh, 44px));
+    display: flex; align-items: end; justify-content: space-between;
   }
-  .touch button[data-held] { color: var(--plum); background: #ffe2af; }
-  .touch .gas { color: #152038; background: var(--mint); height: clamp(68px, 18vw, 91px); }
-  .touch .gas:hover:not(:disabled) { background: #70ecd5; }
-  .touch .left, .touch .right { font-size: 28px; }
+  .touch > div {
+    display: grid; grid-template-columns: repeat(2, var(--key)); align-items: end;
+    gap: var(--gap); pointer-events: auto; touch-action: none;
+  }
+  .touch button {
+    width: 100%; height: var(--key); padding: 0; touch-action: none;
+    border-radius: 21px; font-size: 15px;
+    border-color: #f0dfff54; box-shadow: 0 4px 11px #110e284f, inset 0 1px #fff1e51f;
+  }
+  .touch button > * { pointer-events: none; }
+  .touch .left svg { transform: rotate(180deg); }
+  .touch .left svg, .touch .right svg { stroke-width: 2.2; }
+  .touch .gas { color: #152038; background: var(--mint); height: calc(var(--key) + 8px); }
+  .touch .brake { color: #ffc4b3; }
   .touch .pulse, .touch .nos {
-    position: absolute; bottom: calc(100% + 10px); right: 0; height: 47px;
-    gap: 5px; width: 100%; color: #251d36; background: var(--mint);
+    grid-column: span 2; height: 48px; gap: 5px; color: #251d36; background: var(--mint);
   }
   .touch .nos { color: var(--plum); background: #ffca62; }
-  .touch .nos:hover:not(:disabled) { background: #ffe6ac; }
-  .touch .pulse:hover:not(:disabled) { background: #dafff0; }
-  .touch .pulse:disabled, .touch .nos:disabled { background: #251b39b3; color: #c9bcd4; }
-  .meter { bottom: auto; top: calc(var(--top) + 56px); padding: 9px 13px; gap: 12px; }
+  .touch .pulse:disabled, .touch .nos:disabled { background: #251b39c9; color: #d7c9df; }
+  .touch button[data-held]:not(:disabled) {
+    color: var(--plum); background: #ffde9c; border-color: #fff1cb;
+    box-shadow: inset 0 3px #40253230, 0 0 18px #ffbd6440;
+  }
+  .meter { bottom: auto; top: calc(var(--top) + 62px); padding: 9px 13px; gap: 12px; }
   .fuel { width: clamp(75px, 22vw, 106px); }
   .fuel span { font-size: 11px; }
   .fuel span kbd { display: none; }
@@ -192,13 +211,13 @@
   .rank strong { font-size: 29px; }
   .stats span { font-size: 10px; }
   .stats b { font-size: 14px; }
-  .tools { gap: 5px; }
-  .tools button { width: 42px; min-height: 44px; border-radius: 15px; }
+  .tools { gap: 8px; }
+  .tools > button { width: 44px; min-height: 44px; border-radius: 15px; }
   .feedback { top: 27%; }
 }
 @media (max-height: 550px) {
   .race { --edge: 12px; }
-  .intro { padding-top: 52px; gap: 12px; }
+  .intro { padding-top: calc(var(--top) + 54px); gap: 12px; }
   .title { width: min(50vw, 405px); }
   .title h1 { font-size: clamp(32px, 6.2vw, 54px); }
   .title h1 em { display: inline; }
@@ -209,11 +228,11 @@
   .stats { padding: 6px 14px; }
   .stats b, .stats span { font-size: 12px; }
   .map { width: 78px; }
-  .meter { bottom: auto; top: calc(var(--top) + 55px); }
+  .meter { bottom: auto; top: calc(var(--top) + 61px); }
   .meter strong { font-size: 25px; }
   .panel { gap: 6px; padding: 16px 22px; }
   .panel p { font-size: 13px; }
-  .panel button { min-height: 42px; }
+  .panel > button { min-height: 44px; }
 }
 @media (max-height: 550px) and (max-aspect-ratio: 6/5) {
   .title { width: min(100%, 420px); }
@@ -221,12 +240,39 @@
   .kicker, .touchHelp { display: none; }
 }
 @media (max-height: 420px) {
-  .touch button { width: 58px; height: 58px; }
-  .touch .gas { height: 67px; }
-  .touch .pulse, .touch .nos { bottom: calc(100% + 7px); min-height: 42px; height: 42px; }
-  .feedback { top: 28%; }
+  .touch { --key: clamp(50px, 16dvh, 64px); --gap: 8px; }
+  .touch .pulse, .touch .nos { min-height: 44px; height: 44px; }
+  .feedback { top: max(calc(var(--top) + 62px), 25%); }
   .kicker { display: none; }
   .title h1 { margin-top: 0; }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  .shade .panel { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .shade .panel > :is(p, h2, span) { grid-column: 1 / -1; }
+  .shade .panel > button { margin: 0; min-height: 46px; padding-inline: 8px; gap: 5px; font-size: 13px; }
+  .shade .panel > button:last-child:nth-of-type(odd) { grid-column: 1 / -1; }
+  .race .back { width: 46px; padding: 0; }
+  .back span:last-child { display: none; }
+  .stats { left: calc(50% - 27px); }
+  .feedback b { font-size: 17px; padding: 8px 12px; }
+}
+@media (max-height: 370px) and (orientation: landscape) {
+  .title p { font-size: 12px; line-height: 1.35; }
+  .intro { gap: 8px; padding-top: calc(var(--top) + 48px); }
+  .title h1 { font-size: 32px; }
+  .touchHelp { display: none; }
+  .map { width: 63px; }
+  .meter { padding: 6px 9px; gap: 8px; }
+  .fuel { width: 76px; }
+  .meter strong { font-size: 22px; }
+  .feedback b { max-width: 165px; white-space: normal; }
+}
+@media (max-width: 360px) {
+  .stats { gap: 6px; padding: 6px 8px; left: calc(50% - 26px); }
+  .stats .rank { padding-right: 6px; }
+  .stats .rank strong { font-size: 26px; }
+  .meter { gap: 8px; padding: 7px 9px; }
+  .touch { --key: 16.8vw; }
 }
 .speedLines {
   position: absolute; inset: 0; pointer-events: none;

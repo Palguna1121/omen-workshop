@@ -5,7 +5,7 @@ import { MathUtils, PerspectiveCamera, Vector3 } from "three";
 import { useGameStore } from "@/store/gameStore";
 import { GROUND_TOP } from "../world/layout";
 import { runtime } from "../runtime";
-import { useSettings } from "@/store/settingsStore";
+import { lookWorkshop } from "./lookInput";
 import { markReleased } from "./pointerLock";
 
 export function GameCamera() {
@@ -17,30 +17,19 @@ export function GameCamera() {
   );
   useEffect(() => {
     const canvas = gl.domElement;
-    let dragging = false;
-    let lastX = 0,
-      lastY = 0;
-    const look = (dx: number, dy: number, scale: number) => {
-      const { sensitivity, invertY } = useSettings.getState().controls;
-      runtime.yaw -= dx * scale * sensitivity;
-      runtime.pitch = MathUtils.clamp(
-        runtime.pitch + dy * scale * 0.8 * sensitivity * (invertY ? -1 : 1),
-        -0.08,
-        0.75,
-      );
-    };
+    let pointer: number | null = null, lastX = 0, lastY = 0;
     const down = (event: PointerEvent) => {
       const state = useGameStore.getState();
-      if (document.pointerLockElement) return;
+      if (pointer !== null || event.button !== 0 || document.pointerLockElement) return;
       if (state.phase !== "playing" || state.menuOpen || state.mapOpen) return;
-      dragging = true;
+      pointer = event.pointerId;
       lastX = event.clientX;
       lastY = event.clientY;
       canvas.setPointerCapture(event.pointerId);
     };
     const move = (event: PointerEvent) => {
-      if (!dragging) return;
-      look(event.clientX - lastX, event.clientY - lastY, 0.005);
+      if (pointer !== event.pointerId) return;
+      lookWorkshop(event.clientX-lastX,event.clientY-lastY);
       lastX = event.clientX;
       lastY = event.clientY;
     };
@@ -49,17 +38,18 @@ export function GameCamera() {
       if (document.pointerLockElement !== canvas) return;
       const state = useGameStore.getState();
       if (state.phase !== "playing" || state.menuOpen || state.mapOpen) return;
-      look(event.movementX, event.movementY, 0.0028);
+      lookWorkshop(event.movementX,event.movementY,.0028);
     };
     const lockChange = () => {
       const locked = document.pointerLockElement === canvas;
       if (!locked) markReleased();
-      dragging = false;
+      pointer = null;
       useGameStore.getState().setPointerLocked(locked);
     };
-    const up = () => {
-      dragging = false;
+    const up = (event: PointerEvent) => {
+      if (pointer === event.pointerId) pointer = null;
     };
+    const clear = () => { pointer = null; };
     const wheel = (event: WheelEvent) => {
       if (useGameStore.getState().phase !== "playing") return;
       event.preventDefault();
@@ -79,14 +69,20 @@ export function GameCamera() {
     canvas.addEventListener("contextmenu", context);
     document.addEventListener("mousemove", lockedMove);
     document.addEventListener("pointerlockchange", lockChange);
+    document.addEventListener("visibilitychange",clear);
+    window.addEventListener("blur",clear);
     // Buka menu/peta atau keluar dari fase bermain: kursor dilepas.
     const unsubscribe = useGameStore.subscribe((state) => {
-      if ((state.menuOpen || state.mapOpen || state.phase !== "playing") && document.pointerLockElement)
-        document.exitPointerLock();
+      if (state.menuOpen || state.mapOpen || state.phase !== "playing") {
+        clear();
+        if (document.pointerLockElement) document.exitPointerLock();
+      }
     });
     return () => {
       document.removeEventListener("mousemove", lockedMove);
       document.removeEventListener("pointerlockchange", lockChange);
+      document.removeEventListener("visibilitychange",clear);
+      window.removeEventListener("blur",clear);
       unsubscribe();
       canvas.removeEventListener("pointerdown", down);
       canvas.removeEventListener("pointermove", move);

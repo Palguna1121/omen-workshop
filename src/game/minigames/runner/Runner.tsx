@@ -5,6 +5,7 @@ import { Canvas } from "@react-three/fiber";
 import { useSettings } from "@/store/settingsStore";
 import { useGameStore } from "@/store/gameStore";
 import { Icon } from "@/ui/Icon";
+import { ArcadeDisplay } from "../ArcadeDisplay";
 import { enableAudioFromGesture, muteAudio } from "../../audio/AudioHelper";
 import { setVolumes } from "../../audio/sound";
 import { RunnerSound } from "./audio";
@@ -14,11 +15,11 @@ import styles from "./Runner.module.css";
 
 // Preserve the best score from before the mission got its new name.
 const BEST_KEY = "workshop-omen:lintas-senja:best";
-const commands: { key: Command; label: string; arrow: string }[] = [
-  { key: "left", label: "Ke kiri", arrow: "←" },
-  { key: "right", label: "Ke kanan", arrow: "→" },
-  { key: "duck", label: "Merunduk", arrow: "↓" },
-  { key: "jump", label: "Lompat", arrow: "↑" },
+const commands: { key: Command; label: string; hint?: string }[] = [
+  { key: "left", label: "Ke kiri" },
+  { key: "right", label: "Ke kanan" },
+  { key: "duck", label: "Merunduk", hint: "Tunduk" },
+  { key: "jump", label: "Lompat", hint: "Lompat" },
 ];
 const labels = {
   left: "← Geser kiri", right: "Geser kanan →", jump: "↑ Lompat", duck: "↓ Merunduk",
@@ -119,6 +120,7 @@ export default function Runner({ onExit, audioEnabled = false }: { onExit: () =>
     }
   }, [run, best]);
   const start = useCallback(() => {
+    gesture.current = null;
     sound.restart();
     setVolumes(useSettings.getState().audio);
     if (audio) void enableAudioFromGesture({ respectMute: true });
@@ -189,20 +191,26 @@ export default function Runner({ onExit, audioEnabled = false }: { onExit: () =>
     }
     window.addEventListener("keydown", keydown);
     window.addEventListener("blur", pause);
+    window.addEventListener("pagehide", pause);
     document.addEventListener("visibilitychange", visibility);
     return () => {
       window.removeEventListener("keydown", keydown);
       window.removeEventListener("blur", pause);
+      window.removeEventListener("pagehide", pause);
       document.removeEventListener("visibilitychange", visibility);
     };
   }, [run, act, pause, resume, start, exit]);
+
+  const cancelGesture = ({ pointerId }: { pointerId: number }) => {
+    if (gesture.current?.id === pointerId) gesture.current = null;
+  };
 
   return (
     <main ref={root} className={styles.game} tabIndex={-1} aria-label="Operasi Bayangan" data-runner-phase={hud.phase} data-hit={hud.hit ?? undefined}>
       <div
         className={styles.stage}
         onPointerDown={(event) => {
-          if (!playing || impact || !event.isPrimary || event.button !== 0) return;
+          if (!playing || impact || gesture.current || event.button !== 0) return;
           event.currentTarget.setPointerCapture(event.pointerId);
           gesture.current = { x: event.clientX, y: event.clientY, id: event.pointerId };
           root.current?.focus({ preventScroll: true });
@@ -223,7 +231,9 @@ export default function Runner({ onExit, audioEnabled = false }: { onExit: () =>
           const command = swipe(event.clientX - from.x, event.clientY - from.y);
           if (command) act(command);
         }}
-        onPointerCancel={() => { gesture.current = null; }}
+        onPointerCancel={cancelGesture}
+        onLostPointerCapture={cancelGesture}
+        onContextMenu={(event) => { if (playing) event.preventDefault(); }}
       >
         <Stage run={run} phase={hud.phase} sound={sound} enabled={audio && contextReady} onTick={update} />
       </div>
@@ -242,6 +252,7 @@ export default function Runner({ onExit, audioEnabled = false }: { onExit: () =>
           </div>
         )}
         <div className={styles.actions}>
+          {(ready || paused) && <ArcadeDisplay className={styles.round} />}
           <button
             type="button" className={styles.round} aria-label={audio ? "Matikan suara" : "Nyalakan suara"}
             onClick={() => {
@@ -267,18 +278,21 @@ export default function Runner({ onExit, audioEnabled = false }: { onExit: () =>
         <>
           {hud.cue && <div className={styles.cue} data-cue={hud.cue}>{labels[hud.cue]}</div>}
           {impact && hud.hit && <div role="status" className={styles.cue} data-cue="impact">{impacts[hud.hit]}</div>}
-          <div className={styles.touch} role="group" aria-label="Kontrol lari" inert={impact}>
-            {commands.map(({ key, label, arrow }) => (
+          <div className={styles.touch} role="group" aria-label="Kontrol lari" inert={impact}
+            onContextMenu={(event) => event.preventDefault()}>
+            {commands.map(({ key, label, hint }) => (
               <button
-                type="button" key={key} aria-label={label} data-command={key}
+                type="button" key={key} aria-label={label} data-command={key} data-hint={hud.cue === key || undefined}
                 onPointerDown={(event) => {
                   if (event.button !== 0) return;
                   event.preventDefault();
+                  event.currentTarget.setPointerCapture(event.pointerId);
                   act(key);
                 }}
                 onClick={(event) => { if (event.detail === 0) act(key); }}
               >
-                <span aria-hidden="true">{arrow}</span>
+                <Icon name="arrow" size={hint ? 25 : 32} />
+                {hint && <small aria-hidden="true">{hint}</small>}
               </button>
             ))}
           </div>

@@ -31,21 +31,32 @@ const trains = [
 ];
 const column = (i: number) => "vec4(" + trains.map(t => t[i].toFixed(2)).join(",") + ")";
 const calm = 13.7, open = 22.4;
+const horizonFade = [87,117] as const;
+const channelDepth = .68;
+
+// The outer reef carries taller surf; the basin inside stays navigable.
+// The envelope is geographic (it doesn't travel with the player's camera).
+export function harbourSwell(x: number, z: number) {
+  return 1-channelDepth*(1-MathUtils.smoothstep(Math.abs(x),11.8,16.9))
+    *MathUtils.smoothstep(-z,17,22.5)*(1-MathUtils.smoothstep(-z,40.5,48));
+}
 
 export function surfaceHeight(x: number, z: number, time: number, weather = 0, windStrength = defaultWind) {
-  if (z >= -calm || z <= -53) return 0;
+  if (z >= -calm || z <= -horizonFade[1]) return 0;
   // Match waterVertex. Only the envelope changes, never the phase, so a
   // gust lifts the boat and the underlying water at exactly the same time.
   const wind = windAmount(windStrength);
   const gain = 1 + (wind - defaultWind) * (2 - 0.5 * wind);
-  const strength = MathUtils.smoothstep(-z, calm, open) * (1 - MathUtils.smoothstep(-z, 32, 53))
+  const strength = MathUtils.smoothstep(-z, calm, open) * (1 - MathUtils.smoothstep(-z, ...horizonFade))
     * gain * (1 + 0.27 * weather * MathUtils.smoothstep(-z, 18, 24));
   let height = 0;
   for (const [kx, kz, rate, amplitude] of trains) {
     const s = Math.sin(x * kx + z * kz - time * rate);
     height += amplitude * (s + 0.27 * (s * s - 0.5));
   }
-  return strength * height;
+  const depth = MathUtils.smoothstep(-z,37,51);
+  const roller = .7*Math.sin(.195*x+.43*z-1.16*time)+.26*Math.sin(-.27*x+.54*z-1.53*time);
+  return strength * ((1-depth)*height*harbourSwell(x,z) + depth*(.29*height+.42*roller));
 }
 
 // Bake a small, seamless, isotropic field locally. Integer wave numbers make
@@ -222,18 +233,28 @@ export const waterVertex = /* glsl */ `
     // Keep the grid dense around play and the outer reefs, then smoothly
     // stretch the last few rows into the haze. Still just one indexed plane.
     vec2 edge = max(abs(world.xz)-vec2(96.),vec2(0.))/54.;
-    world.x *= .24 + .76*edge.x*edge.x;
-    world.z *= .14 + .10*smoothstep(34.,92.,abs(world.z)) + .76*edge.y*edge.y;
+    world.x *= .32 + .68*edge.x*edge.x;
+    world.z *= .15 + .32*smoothstep(28.,130.,abs(world.z)) + .53*edge.y*edge.y;
     vec4 kx = ${column(0)}, kz = ${column(1)};
     vec4 phase = world.x*kx + world.z*kz - time*${column(2)};
     vec4 s = sin(phase);
     vec4 a = ${column(3)};
     vec4 gradient = a * cos(phase) * (1. + .54*s);
     float height = dot(a, s + .27*(s*s-.5));
-    float openSea = smoothstep(${calm},${open},-world.z)*(1.-smoothstep(32.,53.,-world.z));
+    float openSea = smoothstep(${calm},${open},-world.z)*(1.-smoothstep(${horizonFade[0]}.0,${horizonFade[1]}.0,-world.z));
     float gain = 1.+(windStrength-${defaultWind})*(2.-.5*windStrength);
     float gust = gain*(1.+.27*overcast*smoothstep(18.,24.,-world.z));
-    world.y += height * openSea * gust;
+    float harbour = 1.-${channelDepth}*(1.-smoothstep(11.8,16.9,abs(world.x)))
+      *smoothstep(17.,22.5,-world.z)*(1.-smoothstep(40.5,48.,-world.z));
+    float depth = smoothstep(37.,51.,-world.z);
+    float a1 = .195*world.x+.43*world.z-1.16*time;
+    float a2 = -.27*world.x+.54*world.z-1.53*time;
+    float roller = .7*sin(a1)+.26*sin(a2);
+    vec2 rollSlope=.7*cos(a1)*vec2(.195,.43)+.26*cos(a2)*vec2(-.27,.54);
+    float rideHeight = mix(height*harbour,.29*height+.42*roller,depth);
+    vec2 slope = mix(vec2(dot(gradient,kx),dot(gradient,kz))*harbour,
+      vec2(dot(gradient,kx),dot(gradient,kz))*.29+.42*rollSlope,depth);
+    world.y += rideHeight * openSea * gust;
     float d = contact(world.xz);
     if(d > -5.3 && d < 1.2 && abs(world.x)<18.3 && world.z > -9.) {
       float reach = reachOf(windStrength, overcast);
@@ -247,7 +268,7 @@ export const waterVertex = /* glsl */ `
       // than only moving texture, gives an advancing and retreating waterline.
       world.y = min(-.018, world.y + mainCoast * (front*${sandSlope}*runupBand + reach*.48*roller*band));
     }
-    wave = vec4(dot(gradient,kx)*gust, dot(gradient,kz)*gust, height*gain, openSea);
+    wave = vec4(slope*gust, rideHeight*gain, openSea);
     gl_Position = projectionMatrix * viewMatrix * vec4(world,1.);
   }
 `;
@@ -255,6 +276,9 @@ export const waterVertex = /* glsl */ `
 export const waterFragment = /* glsl */ `
   varying vec3 world;
   varying vec4 wave;
+  uniform vec4 skiff;
+  uniform vec4 pulseLeft;
+  uniform vec4 pulseRight;
   ${air}
   ${coastGLSL}
 
@@ -286,6 +310,15 @@ export const waterFragment = /* glsl */ `
     return (1.-smoothstep(.0,aa,edge)) * (1.-phase) * smoothstep(.0,.12,phase);
   }
 
+  float oarRing(vec2 p, vec4 r, float fuzz) {
+    if(r.z <= .001) return 0.;
+    float life = 1.-smoothstep(.12,1.15,r.w);
+    float edge = .15+r.w*.96;
+    float d = length((p-r.xy)*vec2(.82,1.18));
+    float ring = 1.-smoothstep(.026,.095+.12*r.w,abs(d-edge));
+    float foam = 1.-smoothstep(.08,.31+.15*r.w,d);
+    return r.z*life*(ring*(.45+.47*fuzz)+foam*(.23+.43*fuzz));
+  }
   void main(){
     vec3 eye = cameraPosition-world;
     float range = length(eye);
@@ -402,6 +435,20 @@ export const waterFragment = /* glsl */ `
     vec3 foamColor = vec3(.49,.743,.73) * (.67+.54*froth+.28*light) + radiance*flare*.28;
     foamColor *= 1. - .35*overcast + .33*flash;
     color = mix(color,foamColor,.92*breaking);
+    vec2 toBoat = p-skiff.xy;
+    if (abs(skiff.w) > .15 && dot(toBoat,toBoat) < 89.) {
+      vec2 stern = vec2(sin(skiff.z),cos(skiff.z))*sign(skiff.w);
+      float down = max(0., dot(toBoat,stern)-1.20);
+      float side = abs(dot(toBoat,vec2(stern.y,-stern.x)));
+      float size = clamp(abs(skiff.w)/5.2,.09,1.);
+      float length = .85+7.1*size;
+      float arm = abs(side-(.28+.27*down));
+      float edgeFoam = (1.-smoothstep(.03,.13+.06*down,arm))*smoothstep(.12,.75,froth);
+      float churn = (1.-smoothstep(.11,.48+.06*down,side))*smoothstep(.38,.63,froth);
+      float wake = smoothstep(.0,.18,down)*(1.-smoothstep(length*.34,length,down));
+      color = mix(color,foamColor,wake*size*(.58*edgeFoam+.47*churn));
+    }
+    if (dot(toBoat,toBoat)<40.) color = mix(color,foamColor,min(.77,oarRing(p,pulseLeft,froth)+oarRing(p,pulseRight,froth)));
     float fog = smoothstep(22.-7.*overcast,114.-42.*overcast,range);
     color = mix(color,mist(-v),fog);
     gl_FragColor = vec4(color,1.);

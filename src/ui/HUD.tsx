@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useProgress } from "@react-three/drei";
 import { useGameStore } from "@/store/gameStore";
 import { useSettings } from "@/store/settingsStore";
@@ -12,7 +12,6 @@ import { runtime } from "@/game/runtime";
 import { Icon } from "./Icon";
 import { MobileControls } from "./MobileControls";
 import { MiniMap, areaName } from "./WorldMap";
-import { useArcade } from "./arcadeContext";
 import { TravelButton } from "./TravelButton";
 
 /** Pesan singkat; animasi CSS memudarkannya sendiri (key baru = animasi ulang). */
@@ -96,13 +95,10 @@ function CrystalCounter({ compact = false }: { compact?: boolean }) {
 /** Tombol widget kanan atas: suara, peta, pengaturan. */
 function TopActions({ playing, showArcade }: { playing: boolean; showArcade: boolean }) {
   const audio = useGameStore((s) => s.audioEnabled);
-  const mapButton = useRef<HTMLButtonElement>(null);
-  const fromBeach = useArcade()?.returning === "beach";
-  useEffect(() => { if (fromBeach && playing) mapButton.current?.focus(); }, [fromBeach, playing]);
   const state = useGameStore.getState;
   return (
     <div className="widget-actions" role="toolbar" aria-label="Kontrol dunia">
-      {showArcade && <TravelButton compact destination="arcade" />}
+      {showArcade && <TravelButton compact />}
       <button
         className="widget icon-widget"
         aria-pressed={audio}
@@ -113,7 +109,7 @@ function TopActions({ playing, showArcade }: { playing: boolean; showArcade: boo
         <Icon name={audio ? "sound" : "mute"} size={19} />
       </button>
       {playing && (
-        <button ref={mapButton} className="widget icon-widget" aria-label="Buka peta (Tab)" data-tip="Peta · Tab" onClick={() => state().toggleMap(true)}>
+        <button className="widget icon-widget" aria-label="Buka peta (Tab)" data-tip="Peta · Tab" onClick={() => state().toggleMap(true)}>
           <Icon name="map" size={19} />
         </button>
       )}
@@ -187,15 +183,13 @@ export function HUD() {
             </h1>
             <p>
               Rumah, garasi, dan halaman Omen terbuka untuk dijelajahi. Duduk di
-              sofa, nyalakan radio, cari kristal, atau turun ke Pantai Bara
-              untuk memancing.
+              sofa, nyalakan radio, cari kristal, atau pilih permainan di Arcade Senja.
             </p>
             <div className="hero-actions">
               <button className="cta" onClick={enter}>
                 Masuk <Icon name="arrow" />
               </button>
-              <TravelButton destination="arcade" />
-              <TravelButton destination="beach" />
+              <TravelButton />
             </div>
             <ul className="hero-keys" aria-label="Kontrol">
               {keys.map(([key, label]) => (

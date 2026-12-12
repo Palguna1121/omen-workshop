@@ -110,13 +110,13 @@ function detectDevice() {
 }
 
 function GameCanvas() {
-  const openBeach = useTravel("beach");
+  const openArcade = useTravel();
   useLayoutEffect(() => {
-    runtime.travelToBeach = openBeach;
+    runtime.openArcade = openArcade;
     return () => {
-      if (runtime.travelToBeach === openBeach) runtime.travelToBeach = null;
+      if (runtime.openArcade === openArcade) runtime.openArcade = null;
     };
-  }, [openBeach]);
+  }, [openArcade]);
   const [device] = useState(detectDevice);
   const [lost, setLost] = useState(false);
   // Kembali dari arcade membawa fase "playing", tetapi kanvasnya baru.

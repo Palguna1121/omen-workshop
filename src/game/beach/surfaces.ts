@@ -2,7 +2,7 @@ import { coastGLSL } from "./coastline";
 
 // One material per existing landscape batch, without shadow maps or image downloads.
 export const surfaceKinds: Record<string, number> = {
-  sand: 0, horizon: 1, coast: 1, outposts: 2, dock: 3, boat: 5, shop: 4, camp: 2,
+  sand: 0, horizon: 1, coast: 6, outposts: 2, dock: 3, boat: 5, shop: 4, camp: 2,
 };
 
 export const beachSurfaceVertex = /* glsl */ `
@@ -16,10 +16,17 @@ export const beachSurfaceVertex = /* glsl */ `
   void main() {
     objectPos = position;
     vec3 p = position;
-    if (kind > 4.5) {
+    if (kind > 4.5 && kind < 5.5) {
       // Keep mast and stays fixed, let the canvas breathe away from the luff.
       float cloth = smoothstep(.72,1.2,p.y)*smoothstep(.068,.95,abs(p.x))*smoothstep(-.03,.13,p.z);
       p.z += cloth*(.025+.089*windStrength)*sin(time*(2.2+windStrength*.65)-objectPos.x*3.3+objectPos.y*2.);
+    }
+    if (kind > 5.5) {
+      // Leaf hues sway, while nearby rocks, logs and trunks stay fixed.
+      float leaf = smoothstep(.018,.08,color.g-color.r)*smoothstep(-.038,.027,color.g-.76*color.b);
+      float flex = min(.15,.068*max(0.,p.y))*leaf;
+      p.x += flex*(.22+windStrength*.92)*sin(p.x*1.57+p.z*.87+time*2.22);
+      p.z += flex*.43*(.36+windStrength*.64)*sin(p.x*.65+p.z*.41+time*2.61);
     }
     worldPos = (modelMatrix * vec4(p, 1.)).xyz;
     tint = color;
@@ -68,14 +75,18 @@ export const beachSurfaceFragment = /* glsl */ `
       float highMark = reach*(.23 + .53*smoothstep(.10,.61,phase) - .44*smoothstep(.72,1.,phase));
       float wet = 1.-smoothstep(highMark-.11,highMark+.28,d+(mottled-.5)*.12);
       float recent = 1.-smoothstep(front-.04,front+.57,d);
-      float grit = sin(14. * p.x + 26. * p.y + mottled * 5.);
+      vec2 ripples = vec2(.39,.92);
+      float relief = dot(p,ripples)*28. + mottled*4.5 + .57*sin(p.x*5.1);
+      float grit = sin(relief) * (1.-smoothstep(.36,2.3,fwidth(relief)));
+      // Tiny bumps catch the orange light between the damp hollows.
+      N = normalize(N+vec3(ripples.x,0.,ripples.y)*grit*.09*near*(1.-.72*wet));
       float grain = detail > .5 && dist < 18. ? n2(p * 63.) : .5;
       rgb *= .87 + .25*mottled + near*(.16*grain+.025*grit);
       rgb = mix(rgb,rgb*vec3(.55,.64,.73),.79*wet);
       float gloss = pow(1.-abs(dot(normalize(v),N)),3.6);
       rgb += wet*gloss*(.6+.4*recent)*mix(vec3(.115,.096,.087),vec3(.083,.115,.153),overcast);
       rgb += vec3(.073,.063,.05)*recent*wet*pow(max(0.,dot(normalize(v+normalize(vec3(.22,.30,-.91))),N)),23.);
-    } else if (kind > 4.5 && objectPos.y > .50 && objectPos.z > -.08 && tint.r > .25) {
+    } else if (kind > 4.5 && kind < 5.5 && objectPos.y > .50 && objectPos.z > -.08 && tint.r > .25) {
       // Fine woven threads and seams rather than the dock's wood treatment.
       vec2 weaveUV = vec2(objectPos.x+.14*objectPos.y,objectPos.y);
       vec2 px = fwidth(weaveUV)*vec2(102.,141.);
@@ -88,7 +99,7 @@ export const beachSurfaceFragment = /* glsl */ `
       // Do not print the kiosk's wood grain across Pak Ranu's face or clothes.
       rgb *= .975 + near * .065 * mottled;
       rgb += near * vec3(.013,.009,.006) * max(dot(N,normalize(vec3(.4,.72,.57))),0.);
-    } else if (kind > 2.5) {
+    } else if (kind > 2.5 && kind < 5.5) {
       // Elongated bands and dark cuts stay attached to the wood while the boat rocks.
       vec2 plank = vec2(p.x * 2.45, (p.y + .06 * p.x) * 29.);
       float line = n2(plank + vec2(0., 9. * mottled));
@@ -109,12 +120,14 @@ export const beachSurfaceFragment = /* glsl */ `
         rgb += spill * vec3(.078,.035,.012);
       }
     } else {
+      float leaf = kind > 5.5 ? smoothstep(.021,.074,tint.g-tint.r)*smoothstep(-.04,.026,tint.g-tint.b*.76) : 0.;
       float stratum = .5 + .5 * sin(objectPos.y * 34. + p.x * 3. + mottled * 4.8);
       float crag = detail > .5 && dist < 22. ? n2(p * 21.) : .5;
       rgb *= .86 + .25 * mottled + near * ((crag - .45) * .16 + stratum * .075);
       float splashZone = 1. - smoothstep(.05,.62,worldPos.y);
       rgb *= 1. - .20 * splashZone;
       rgb += near * splashZone * vec3(.016,.032,.038);
+      rgb += leaf*vec3(.047,.077,.023)*smoothstep(.03,.62,worldPos.y)*(.48+.52*abs(N.y))*(1.-.58*overcast);
     }
     float haze = smoothstep(15., 106., dist) * (.82 - .29 * smoothstep(0.,8.,worldPos.y));
     vec3 mist = mix(vec3(.215,.182,.236), vec3(.413,.247,.222), smoothstep(-.67,.33,normalize(v).x));

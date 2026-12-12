@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { BoxGeometry, Color, DoubleSide, Float32BufferAttribute, type Mesh, type MeshBasicMaterial } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { useGameStore } from "@/store/gameStore";
-import { BEACH_GATE } from "../config";
+import { ARCADE_GATE } from "../config";
 import { runtime } from "../runtime";
 
 
@@ -40,21 +40,21 @@ function makeFrame() {
   return result;
 }
 
-/** A wooden tide gate. The inexpensive surface is independent of the roof portal. */
-export function BeachGate() {
+/** The wooden arcade gate is independent of the roof portal. */
+export function ArcadeGate() {
   const glint = useRef<Mesh>(null);
   const frame = useMemo(() => makeFrame(), []);
   useEffect(() => () => frame.dispose(), [frame]);
   useFrame(({ clock }) => {
     const mesh = glint.current;
     if (!mesh) return;
-    const near = Math.abs(runtime.player.x - BEACH_GATE[0]) < 13 && Math.abs(runtime.player.z - BEACH_GATE[2]) < 13;
+    const near = Math.abs(runtime.player.x - ARCADE_GATE[0]) < 13 && Math.abs(runtime.player.z - ARCADE_GATE[2]) < 13;
     const moving = near && !useGameStore.getState().reducedMotion;
     mesh.rotation.z = moving ? clock.elapsedTime * 0.27 : 0;
     (mesh.material as MeshBasicMaterial).opacity = moving ? 0.72 + Math.sin(clock.elapsedTime * 2.1) * 0.13 : 0.72;
   });
   return (
-    <group position={BEACH_GATE} rotation={[0, -0.42, 0]}>
+    <group position={ARCADE_GATE} rotation={[0, -0.42, 0]}>
       <mesh geometry={frame} receiveShadow>
         <meshStandardMaterial vertexColors roughness={0.78} />
       </mesh>

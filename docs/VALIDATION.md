@@ -150,3 +150,19 @@ Saat lempar di Petir + Ganas, Detail 1280×800 p95 16,8 ms (17 median WebGL draw
 ### Jukung, burung dan ombak pesisir
 
 Build produksi lokal, 76 tes, lint dan cek tipe lulus. Bandingkan tujuh frame dari sudut tetap saat Cerah + Ganas: burung berpindah dengan kepakan berbeda, buih bergerak maju dan surut di pantai. Jukung terlihat dari Teluk Bulan. Alur portal, ubah grafis/cuaca, lempar, tangkap, jual dan berpindah spot lolos pada desktop serta emulasi sentuh. Saat lempar pada Petir + Ganas, p95 16,8 ms (Detail, 1280×800; 17 draw call median) dan 33,4 ms (Ringan, 390×844; 16 draw call median). Pengukuran belum dilakukan di HP fisik.
+
+### Detail pesisir dan memancing lepas pantai
+
+91 tes lokal lulus; lint, TypeScript, dan build produksi lulus. Dites di Chrome laptop: naik dari dermaga kanan, kemudi keyboard atau tahan tombol sentuh, turunkan jangkar, lempar, sentak, tarik sampai ikan terangkat, jual, lalu merapat otomatis dan turun. Rute berjalan ke tiga spot darat tetap lulus; kamera Teluk Bulan tidak lagi tertutup kios ketika masuk mode mancing. Jejak kaki dan kepiting diperiksa di desktop dan emulasi sentuh. MyHome tidak diperbarui.
+
+Pada Chrome/Vulkan Radeon 780M dengan Petir + Ganas, p95 saat kemudi/lempar 16,7/16,8 ms (Detail, 1280×800) dan 33,4/33,4 ms (Ringan, viewport sentuh 390×844). Bukan pengukuran perangkat HP fisik. Detail geometri pesisir tetap dibatch; untuk delapan batch lingkungan lama, ukuran buffer HD turun dari 5.396.160 ke 3.261.297 byte.
+
+### HUD sentuh, fullscreen, dan PWA
+
+102 tes lulus, termasuk manifest/ikon, kebijakan cache, joystick pantai, dan dua jempol di balapan. Lint, TypeScript, dan build produksi lulus. Uji input browser mencakup jalan sambil mengubah kamera di Workshop, kemudi/lempar/tangkap/merapat di Pantai Bara, pindah lajur dan lompat di Operasi Bayangan, serta tahan gas sambil belok dan membatalkan kedua sentuhan di Turbo Tabrak. Layout dicek pada viewport kecil dan lanskap.
+
+Chrome menerima fullscreen dari ketukan pengguna di Pengaturan; simulasi browser yang menolak fullscreen menampilkan panduan pemasangan. Manifest `standalone` dan tiga ikon cocok ukurannya. Chrome melaporkan tanpa galat installability dan memunculkan prompt instalasi asli di profil uji; tidak memasang apa pun pada profil utama. Service worker menampilkan layar offline saat server uji dimatikan, tanpa menyimpan bundle dunia. Belum diuji di HP fisik; MyHome tidak diperbarui.
+
+### Arcade Pantai Bara, dayung, dan Laut Lepas
+
+114 tes lulus; ESLint, TypeScript dan build produksi bersih. Rute Workshop → Arcade → Pantai Bara → Arcade diuji, termasuk posisi/fokus saat kembali dan Esc untuk jeda. Di desktop, seret untuk mengorbit, M mengunci, Esc pertama melepas kunci, dan R menghadap haluan. Uji sentuh mencakup orbit sambil mendayung. Verifikasi visual mencakup menapak dari dermaga ke buritan lalu duduk, tarikan dan percikan kedua dayung, ambil joran dari sisi perahu, pasang umpan, lempar, tangkap, jual, dan merapat otomatis. Uji desktop mencapai zona Laut Lepas; layar sentuh menggunakan emulasi browser, bukan HP fisik.

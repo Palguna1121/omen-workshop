@@ -12,7 +12,7 @@ import { Hotspots } from "./world/Hotspots";
 import { House } from "./world/House";
 import { ExteriorCrates, Interior } from "./world/Interior";
 import { Portal, RoofPortal } from "./world/Portal";
-import { BeachGate } from "./world/BeachGate";
+import { ArcadeGate } from "./world/ArcadeGate";
 import { Creatures } from "./world/Creatures";
 import { Crystals } from "./world/Crystals";
 import { Interactive } from "./world/Interactive";
@@ -45,7 +45,7 @@ export function World() {
           <House />
           <ExteriorCrates />
           <RoofPortal />
-          <BeachGate />
+          <ArcadeGate />
           <Vegetation />
         </group>
         <Garage />

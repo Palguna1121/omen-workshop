@@ -76,7 +76,7 @@ export function Player() {
       x /= length;
       z /= length;
     }
-    const speed = key.has("ShiftLeft") || key.has("ShiftRight") ? playerMotion.runSpeed : playerMotion.walkSpeed;
+    const speed = key.has("ShiftLeft") || key.has("ShiftRight") || runtime.mobile.sprint ? playerMotion.runSpeed : playerMotion.walkSpeed;
     const vx = (x * Math.cos(runtime.yaw) + z * Math.sin(runtime.yaw)) * speed;
     const vz = (-x * Math.sin(runtime.yaw) + z * Math.cos(runtime.yaw)) * speed;
     const velocity = body.current.linvel();

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSettings } from "@/store/settingsStore";
 import { Icon } from "@/ui/Icon";
+import { boatTilt } from "./boatCamera";
 import { nearby, type BeachWalk, type Station } from "./navigation";
 import styles from "./Beach.module.css";
 
-type PointerMode = "beach" | "fishing" | "off";
+type PointerMode = "boat" | "beach" | "fishing" | "off";
 
 /** Voluntary pointer lock. Never take the cursor again after Escape, a focus
  * change, a trip to the shop or an OS/browser refusal. */
@@ -13,6 +14,8 @@ export function useBeachPointer(walk: BeachWalk, mode: PointerMode, onPick: (id:
   const [error, setError] = useState(false);
   const target = useRef<HTMLElement | null>(null);
   const released = useRef(-Infinity);
+  // Escape can arrive before or just after the browser's pointerlockchange.
+  const escapeGuard = useCallback(() => Boolean(target.current) || performance.now()-released.current < 350, []);
 
   const release = useCallback(() => {
     const element = target.current;
@@ -55,7 +58,7 @@ export function useBeachPointer(walk: BeachWalk, mode: PointerMode, onPick: (id:
       if (!target.current) return;
       if (document.pointerLockElement !== target.current) { release(); return; }
       setLocked(true);
-      if (mode === "beach") target.current.closest<HTMLElement>("main")?.focus({ preventScroll: true });
+      if (mode === "beach" || mode === "boat") target.current.closest<HTMLElement>("main")?.focus({ preventScroll: true });
       else target.current.focus({ preventScroll: true });
     }
     function fail() {
@@ -70,10 +73,11 @@ export function useBeachPointer(walk: BeachWalk, mode: PointerMode, onPick: (id:
       if (!target.current || document.pointerLockElement !== target.current) return;
       const { sensitivity, invertY } = useSettings.getState().controls;
       const scale = (mode === "fishing" ? 0.0016 : 0.0028) * sensitivity;
-      walk.look(event.movementX * scale, event.movementY * scale * (invertY ? -1 : 1), mode === "fishing");
+      const dy = event.movementY * scale * (invertY ? -1 : 1);
+      walk.look(event.movementX * scale, mode === "boat" ? boatTilt(walk.tilt+dy)-walk.tilt : dy, mode === "fishing");
     }
     function preventExtraEscape(event: Event) {
-      if (target.current || performance.now() - released.current < 280) {
+      if (escapeGuard()) {
         event.preventDefault();
         event.stopImmediatePropagation();
         release();
@@ -81,7 +85,14 @@ export function useBeachPointer(walk: BeachWalk, mode: PointerMode, onPick: (id:
     }
     function key(event: KeyboardEvent) {
       if (event.code === "Escape") { preventExtraEscape(event); return; }
-      if (event.code !== "KeyM" || mode === "off" || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (mode === "off" || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+      if (event.target instanceof Element && event.target.closest("input,select,textarea,[contenteditable=true],[data-weather-control]")) return;
+      if (mode === "boat" && event.code === "KeyR") {
+        event.preventDefault();
+        walk.faceSea();
+        return;
+      }
+      if (event.code !== "KeyM") return;
       event.preventDefault();
       void toggle();
     }
@@ -102,7 +113,59 @@ export function useBeachPointer(walk: BeachWalk, mode: PointerMode, onPick: (id:
       window.removeEventListener("keydown", key, true);
       window.removeEventListener("blur", release);
     };
-  }, [walk, mode, toggle, release]);
+  }, [walk, mode, toggle, release, escapeGuard]);
+
+  // A normal left drag is enough to orbit the skiff. Never capture gestures
+  // starting on the HUD, and never let steering, touch and lock share a drag.
+  useEffect(() => {
+    if (mode !== "boat" || locked) return;
+    const world = document.querySelector<HTMLElement>('[data-beach-look="boat"]');
+    if (!world) return;
+    const oldCursor = world.style.cursor;
+    world.style.cursor = "grab";
+    let drag: { id:number; x:number; y:number } | null = null;
+    const reset = () => {
+      const id = drag?.id;
+      drag = null;
+      if (id !== undefined && world.hasPointerCapture(id)) world.releasePointerCapture(id);
+      world.style.cursor = "grab";
+    };
+    const down = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse" || event.button !== 0 || drag || document.pointerLockElement) return;
+      world.setPointerCapture(event.pointerId);
+      world.style.cursor = "grabbing";
+      drag = { id:event.pointerId, x:event.clientX, y:event.clientY };
+    };
+    const move = (event: PointerEvent) => {
+      if (!drag || drag.id !== event.pointerId) return;
+      if (!(event.buttons & 1) || document.pointerLockElement) { reset(); return; }
+      const { sensitivity, invertY } = useSettings.getState().controls;
+      const dx = (event.clientX-drag.x)*.0052*sensitivity;
+      const dy = (event.clientY-drag.y)*.0029*sensitivity*(invertY ? -1 : 1);
+      walk.look(dx,boatTilt(walk.tilt+dy)-walk.tilt,false);
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+    };
+    const end = (event: PointerEvent) => { if (drag?.id === event.pointerId) reset(); };
+    world.addEventListener("pointerdown",down);
+    world.addEventListener("pointermove",move);
+    world.addEventListener("pointerup",end);
+    world.addEventListener("pointercancel",end);
+    world.addEventListener("lostpointercapture",end);
+    window.addEventListener("blur",reset);
+    document.addEventListener("visibilitychange",reset);
+    return () => {
+      reset();
+      world.style.cursor = oldCursor;
+      world.removeEventListener("pointerdown",down);
+      world.removeEventListener("pointermove",move);
+      world.removeEventListener("pointerup",end);
+      world.removeEventListener("pointercancel",end);
+      world.removeEventListener("lostpointercapture",end);
+      window.removeEventListener("blur",reset);
+      document.removeEventListener("visibilitychange",reset);
+    };
+  }, [mode,locked,walk]);
 
   useEffect(() => {
     if (!locked || mode !== "beach") return;
@@ -119,8 +182,8 @@ export function useBeachPointer(walk: BeachWalk, mode: PointerMode, onPick: (id:
   const control = <button type="button" className={styles.lock} data-beach-lock="" aria-label={label}
     aria-keyshortcuts="M" title={label} aria-pressed={locked} onClick={() => void toggle()}>
     <Icon name="lock" size={18} />
-    {mode === "beach" && <kbd>M</kbd>}
+    {(mode === "beach" || mode === "boat") && <kbd>M</kbd>}
     {error && <span className={styles.problem} role="status">Mouse belum bisa dikunci. Coba klik lagi.</span>}
   </button>;
-  return { locked, control };
+  return { locked, control, escapeGuard };
 }

@@ -13,8 +13,8 @@ export const runtime = {
   grounded: true,
   jumpRequested: false,
   /** Sambungan portal fisik ke pengelola scene React; dipasang hanya saat Workshop aktif. */
-  travelToBeach: null as (() => void) | null,
-  mobile: { x: 0, y: 0 },
+  openArcade: null as (() => void) | null,
+  mobile: { x: 0, y: 0, sprint: false },
   /** Pose duduk aktif: model dipindah ke kursi, capsule tetap di tempat. */
   pose: null as { position: Vec3; rotationY: number } | null,
   /** Permintaan pindah tempat; diproses Player sebelum langkah physics. */
@@ -33,6 +33,7 @@ export function resetRuntime() {
   runtime.grounded = true;
   runtime.jumpRequested = false;
   runtime.mobile.x = runtime.mobile.y = 0;
+  runtime.mobile.sprint = false;
   runtime.pose = null;
   runtime.teleport = null;
 }

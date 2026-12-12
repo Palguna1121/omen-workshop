@@ -1,0 +1,10 @@
+.panel { display:grid; gap:9px; color:#ffecd9; padding-block:2px; }
+.row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 13px; padding-block:7px; border-bottom:1px solid #ffeed42d; }
+.row > div { display:grid; gap:4px; }
+.row strong { font:650 14px/1.15 var(--sans,system-ui); }
+.row small, .panel p { color:#dbc7db; font:500 12px/1.48 var(--sans,system-ui); margin:0; }
+.panel button { min-height:44px; padding:0 12px; border:1px solid #ffdcaa62; border-radius:10px; color:#ffeace; background:#5b3856; font:650 13px/1.2 var(--sans,system-ui); touch-action:manipulation; }
+.panel button:hover, .panel button:focus-visible { border-color:#9ff4e6; }
+.panel button[aria-pressed="true"] { background:#a9eee2; color:#1d2132; }
+.panel .feedback:not(:empty) { color:#a8efda; }
+.feedback:empty { display:none; }

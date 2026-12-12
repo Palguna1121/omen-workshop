@@ -81,6 +81,7 @@ export function useController() {
     const clear = () => {
       keys.current.clear();
       runtime.mobile.x = runtime.mobile.y = 0;
+      runtime.mobile.sprint = false;
       runtime.jumpRequested = false;
     };
     const visibility = () => {

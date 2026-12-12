@@ -1,18 +1,20 @@
-import { Component, useEffect, useRef, type ReactNode } from "react";
+import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./Icon";
+import { DisplaySettings } from "./AppDisplay";
+import { Dialog } from "./Dialog";
 import styles from "./Arcade.module.css";
 
-export type ArcadeGame = "runner" | "kart";
-
-const games = [
-  { id: "runner", number: "01", type: "Endless runner", title: "Operasi Bayangan", description: "Bawa pulang Spike yang tercecer. Geser lajur, lompat, dan merunduk sebelum jalur tertutup.", action: "Mulai berlari" },
-  { id: "kart", number: "02", type: "Balap arcade", title: "Turbo Tabrak", description: "Kejar Omen dalam tiga putaran. Pakai NOS sejak start, lalu isi Pulse untuk menyenggol lawan.", action: "Masuk sirkuit" },
+export const games = [
+  { id: "runner", number: "01", type: "Endless runner", title: "Operasi Bayangan", description: "Amankan Spike di dermaga. Hindari peti dan palang yang menghadang.", action: "Mulai berlari" },
+  { id: "kart", number: "02", type: "Balap arcade", title: "Turbo Tabrak", description: "Balap tiga putaran melawan Omen. Pakai NOS dan Pulse untuk unggul.", action: "Masuk sirkuit" },
+  { id: "beach", number: "03", type: "Memancing", title: "Pantai Bara", description: "Pilih joran, lempar umpan dari dermaga, atau naik perahu ke lepas pantai.", action: "Ke pantai" },
 ] as const;
+export type ArcadeGame = (typeof games)[number]["id"];
 
 function ArcadeArt({ game }: { game: ArcadeGame }) {
   return (
     <svg className={styles.art} viewBox="0 0 400 182" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <circle cx={game === "runner" ? 290 : 320} cy="64" r="33" fill="currentColor" opacity=".8" />
+      <circle cx={game === "runner" ? 290 : game === "kart" ? 320 : 232} cy="64" r="33" fill="currentColor" opacity=".8" />
       <path d="M0 104 72 64l64 45 61-30 62 26 63-26 78 27v76H0z" fill="#3b244d" />
       <path d="M0 133 56 99l61 26 62-34 49 35 73-20 99 32v44H0z" fill="#27203c" />
       {game === "runner" ? <>
@@ -25,7 +27,7 @@ function ArcadeArt({ game }: { game: ArcadeGame }) {
             <path d="m-12 9 6-1m12 0 6 1" stroke="#fff3ee" strokeWidth="2" />
           </g>
         ))}
-      </> : <>
+      </> : game === "kart" ? <>
         <path d="M5 148q81-57 189-33c46 10 105 26 208-8v75H0z" fill="#3e3257" />
         <path d="M0 168q89-50 196-31c72 13 136 31 205 1" fill="none" stroke="#f8dbc5" strokeWidth="3" strokeDasharray="12 11" opacity=".7" />
         <g transform="translate(160 85)">
@@ -35,6 +37,22 @@ function ArcadeArt({ game }: { game: ArcadeGame }) {
           <path d="m25 27 12-24h38l13 24z" fill="#201b35" />
           <path d="M2 39h19l-2 8H4zm96 0h15l-2 8H98z" fill="#fff0bd" />
         </g>
+      </> : <>
+        <path d="M0 110h400v72H0z" fill="#245168" />
+        <path d="M0 135q48 8 89-2t78 1 85-4 76 7 72-3v48H0z" fill="#173c58" />
+        <path d="M219 115h40m-24 6h37m-30 7h31m-32 9h19m-18 12h44" stroke="currentColor" opacity=".68" strokeWidth="3" strokeLinecap="round" />
+        <path d="M0 128h94v8H0zm58 7h8v24h-8zm26 0h7v21h-7zM76 126q14-52-9-74 33 17 18 74z" fill="#251934" />
+        <path d="M72 58Q35 34 19 73q29-14 48-12-38 1-27 36 10-27 31-35 25 2 32 26 11-34-24-33 20-16 48-8-24-25-51 5-9-29-36-23 21 6 32 29z" fill="#251934" />
+        <ellipse cx="182" cy="154" rx="66" ry="6" fill="#102e49" />
+        <path d="m190 121 27-50q16-27 42-17" fill="none" stroke="#fbe8c1" strokeWidth="3.5" strokeLinecap="round" />
+        <path d="M259 54q50 3 50 87" fill="none" stroke="#efc9c6" strokeWidth="1.5" />
+        <path d="M309 133v10" stroke="#ff835a" strokeWidth="6" strokeLinecap="round" />
+        <path d="M153 101h42l7 25h-52z" fill="#261e39" />
+        <path d="M158 105h14v12h-15zm19 0h13l3 12h-16z" fill="#ffe1a6" />
+        <path d="M144 102h57l-4-7h-49zm-26 18h107l26-8-13 21-14 14h-91z" fill="#ec7252" />
+        <path d="m123 130 110-2 10-4-15 18-93 3z" fill="#ffe5b6" />
+        <path d="M132 141h99l-9 10h-83z" fill="#201c35" />
+        <path d="M90 146h31m92 10h32m55-12h19m-165 21h42m90-1h46" stroke="#85eadb" strokeWidth="3" strokeLinecap="round" />
       </>}
     </svg>
   );
@@ -46,6 +64,7 @@ export function Arcade({ choose, onClose, returnTo }: {
   returnTo: ArcadeGame | null;
 }) {
   const main = useRef<HTMLElement>(null);
+  const [display,setDisplay] = useState(false);
   useEffect(() => {
     (returnTo && main.current?.querySelector<HTMLButtonElement>(`[data-arcade-game="${returnTo}"]`) || main.current)?.focus();
   }, [returnTo]);
@@ -56,16 +75,21 @@ export function Arcade({ choose, onClose, returnTo }: {
       ref={main}
       tabIndex={-1}
       aria-labelledby="arcade-title"
-      onKeyDown={(event) => { if (event.key === "Escape") onClose(); }}
     >
       <div className={styles.inner}>
-        <button type="button" className={styles.back} onClick={onClose}>
-          <span aria-hidden="true">←</span> Kembali ke Workshop
-        </button>
+        <div className={styles.topActions}>
+          <button type="button" className={styles.back} onClick={onClose}>
+            <span aria-hidden="true">←</span> Kembali ke Workshop
+          </button>
+          <button type="button" className={styles.back} aria-label="Pengaturan layar" onClick={() => setDisplay(true)}>
+            <Icon name="sliders" size={19} /><span className={styles.settingsLabel}>Pengaturan layar</span>
+          </button>
+        </div>
+        {display && <Dialog title="Pengaturan layar" subtitle="Arcade Senja" onClose={()=>setDisplay(false)}><DisplaySettings/></Dialog>}
         <header className={styles.heading}>
           <span className={styles.kicker}><Icon name="arcade" size={17} /> Workshop Omen · Pilih permainan</span>
           <h1 id="arcade-title">Arcade <em>Senja</em></h1>
-          <p>Dua cara lain menjelajahi bukit. Ambil lintasan dengan kaki atau rebut garis finis di balik kemudi.</p>
+          <p>Lari di dermaga, balapan melawan Omen, atau memancing di laut lepas.</p>
         </header>
         <div className={styles.grid}>
           {games.map((game) => (
@@ -91,7 +115,7 @@ export function ArcadeLoading({ onExit, area }: { onExit?: () => void; area?: st
   return <main className={`${styles.shell} ${styles.center}`}>
     <div className={styles.inner}>
       <p className={styles.kicker} role="status"><Icon name="arcade" size={22} /> Menyiapkan {area ?? "arena"}…</p>
-      {onExit && <button type="button" className={styles.back} onClick={onExit}>← Kembali ke {area ? "Workshop" : "Arcade"}</button>}
+      {onExit && <button type="button" className={styles.back} onClick={onExit}>← Kembali ke Arcade</button>}
     </div>
   </main>;
 }
@@ -104,8 +128,8 @@ export class ArcadeBoundary extends Component<{ children: ReactNode; onExit: () 
     return <main className={`${styles.shell} ${styles.center}`}>
       <div className={styles.inner}>
         <h1>{this.props.area ?? "Arena"} belum bisa dibuka</h1>
-        <p>WebGL atau berkas permainannya belum siap. Workshop tetap bisa dibuka kembali.</p>
-        <button type="button" className={styles.back} onClick={this.props.onExit}>← Kembali ke {this.props.area ? "Workshop" : "Arcade"}</button>
+        <p>WebGL atau berkas permainannya belum siap. Coba pilih permainan lain di Arcade Senja.</p>
+        <button type="button" className={styles.back} onClick={this.props.onExit}>← Kembali ke Arcade</button>
       </div>
     </main>;
   }

@@ -4,7 +4,7 @@ import {
 import { useGLTF } from "@react-three/drei";
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import {
-  type Camera, type AnimationAction, AnimationMixer, Box3, type BufferGeometry, Color, type DirectionalLight, DoubleSide, Group, type HemisphereLight, MathUtils, Mesh, PerspectiveCamera, type ShaderMaterial, SkinnedMesh, Vector3,
+  type Camera, type AnimationAction, AnimationMixer, Box3, type BufferGeometry, Color, Euler, type DirectionalLight, DoubleSide, Group, type HemisphereLight, MathUtils, Mesh, PerspectiveCamera, type ShaderMaterial, SkinnedMesh, Vector3,
 } from "three";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { useGameStore } from "@/store/gameStore";
@@ -18,10 +18,16 @@ import { surfaceHeight, weatherAmount } from "./ocean";
 import { seaLevel } from "./coastline";
 import type { WeatherMode } from "./weather";
 import { beachDefaults, beachProfile, type BeachTuning } from "./beachSettings";
-import { BeachWalk, canStand, nearby, onDeck, shore, stationFor, type Station } from "./navigation";
+import { beachMaxX, BeachWalk, canStand, deckHeight, nearby, shore, stationFor, type Station } from "./navigation";
 import { spotIds, spots } from "./spots";
 import type { LiveFishing } from "./fishing/pose";
 import { Tide } from "./Tide";
+import { boatDeck, boatLanding, boatSeatZ, type BoatMode, type SeaBoat } from "./seaBoat";
+import { buildBoatLanding, buildFishingBoat } from "./boatArt";
+import { SeatedOars } from "./SeatedOars";
+import { Oars } from "./Oars";
+import { boatOrbit } from "./boatCamera";
+import { ShoreLife } from "./ShoreLife";
 import { PierLights } from "./PierLights";
 import { beachSurfaceFragment, beachSurfaceVertex, surfaceKinds } from "./surfaces";
 
@@ -35,13 +41,16 @@ type StageProps = {
   onThunder?: () => void;
   locked: boolean;
   walk: BeachWalk;
+  boat: SeaBoat;
+  aboard: boolean;
+  onBoatUpdate: (mode: BoatMode, ready: boolean) => void;
   paused: boolean;
   onPick: (id: Station) => void;
   onChange: (near: Station | null, target: Station | null, seated: boolean) => void;
   onArrive: (station: Station) => void;
 };
 
-function PlayerModel({ walk, url, live, low, frozen }: { walk: BeachWalk; url: string; live?: LiveFishing; low: boolean; frozen: boolean }) {
+function PlayerModel({ walk, url, live, low, frozen, boat }: { walk: BeachWalk; url: string; live?: LiveFishing; low: boolean; frozen: boolean; boat?: SeaBoat }) {
   const gltf = useGLTF(url, false, true);
   const current = useRef<AnimationAction | undefined>(undefined);
   const player = useMemo(() => {
@@ -73,8 +82,8 @@ function PlayerModel({ walk, url, live, low, frozen }: { walk: BeachWalk; url: s
         mixer.uncacheRoot(scene);
         scene.traverse(node => { if (node instanceof SkinnedMesh) node.skeleton.dispose(); });
       },
-      tick(dt: number) {
-        const motion = walk.seated ? keys.sit : walk.speed > 4 ? keys.run : walk.speed > 0.1 ? keys.walk : keys.idle;
+      tick(dt: number, aboardSeat: boolean) {
+        const motion = (walk.seated || aboardSeat) ? keys.sit : walk.speed > 4 ? keys.run : walk.speed > 0.1 ? keys.walk : keys.idle;
         const clip = byName.get(motion) ?? byName.get(keys.idle);
         if (clip && current.current?.getClip() !== clip) {
           // React's development lifecycle can restart effects on the same
@@ -85,18 +94,25 @@ function PlayerModel({ walk, url, live, low, frozen }: { walk: BeachWalk; url: s
           if (current.current) next.fadeIn(0.16);
           current.current = next;
         }
+        // .50 sec is the upright portion of the existing bonfire sitting clip.
+        // Hold that frame aboard, not the clip's later chin-in-hand idle.
+        if(current.current?.getClip().name === keys.sit) {
+          if(aboardSeat) current.current.time=Math.min(.50,current.current.getClip().duration);
+          current.current.paused=aboardSeat;
+        }
         mixer.update(Math.min(dt, 0.08));
       },
     };
   }, [gltf, walk]);
   // Apply base animation before the rod grip and fishing pose.
-  useFrame((_, dt) => { if (!frozen) player.tick(dt); }, -0.5);
+  useFrame((_, dt) => { if (!frozen) player.tick(dt,Boolean(boat?.sitting)); }, -0.5);
   useEffect(() => () => player.dispose(), [player]);
   return <>
     <group scale={player.scale} position-y={player.floor} rotation-y={characterAsset.rotationY}>
       <primitive object={player.scene} dispose={null} />
     </group>
-    {live && <Suspense fallback={null}><Angler live={live} model={player.scene} low={low} /></Suspense>}
+    {boat && !live && <SeatedOars boat={boat} model={player.scene} />}
+    {live && <Suspense fallback={null}><Angler live={live} model={player.scene} low={low} boat={boat} /></Suspense>}
   </>;
 }
 
@@ -146,15 +162,15 @@ function CoastLights({ weather }: { weather: WeatherMode }) {
   </>;
 }
 
-function Landscape({ walk, fishing, reduced, low, weather, wind }: {
-  walk: BeachWalk; fishing: boolean; reduced: boolean; low: boolean; weather: WeatherMode; wind: number;
+function Landscape({ walk, fishing, inspection, reduced, low, weather, wind }: {
+  walk: BeachWalk; fishing: boolean; inspection: boolean; reduced: boolean; low: boolean; weather: WeatherMode; wind: number;
 }) {
   const shop = useRef<Mesh>(null);
   const boat = useRef<Mesh>(null);
   const tide = useRef(0);
   const localWind = useRef(wind);
   const opacity = useRef<number>(weatherAmount(weather));
-  const parts = useMemo(() => buildLandscape(), []);
+  const parts = useMemo(() => buildLandscape(low), [low]);
   const surfaces = useRef<Group>(null);
   const uniforms = useMemo(() => Object.fromEntries(Object.keys(parts).map((name) => [name, {
     kind: { value: surfaceKinds[name] }, detail: { value: low ? 0 : 1 }, overcast: { value: 0 },
@@ -187,15 +203,19 @@ function Landscape({ walk, fishing, reduced, low, weather, wind }: {
       boat.current.rotation.set(-Math.atan2(starboard-port, 1.34),heading,Math.atan2(bow-stern,2.84),"YXZ");
     }
     if (!shop.current) return;
+    if (inspection) { shop.current.visible=true; return; }
+    // The near-side cove pan starts behind the canopy. Hide only that
+    // landmark in this fishing view, even on the very first camera frame.
+    if (fishing && walk.x < -5.6) { shop.current.visible=false; return; }
     // Do not let the canopy obscure the avatar when orbiting/already
     // behind the merchant. No dynamic raycasts through the whole scene.
     let clear = true;
-    for (let i = 1; i <= 8; i++) {
+    for (let i = 1; i <= 10; i++) {
       const t = i / 10;
       if (MathUtils.lerp(1.05, camera.position.y, t) > 3.21) break;
       const x = MathUtils.lerp(walk.x, camera.position.x, t);
       const z = MathUtils.lerp(walk.z, camera.position.z, t);
-      if (x > -6.55 && x < -2.16 && z > -1.97 && z < 1.07) { clear = false; break; }
+      if (x > -6.58 && x < -2.14 && z > -1.99 && z < 1.11) { clear = false; break; }
     }
     shop.current.visible = clear;
   });
@@ -212,29 +232,38 @@ function Landscape({ walk, fishing, reduced, low, weather, wind }: {
 // Only the ground and the coarse landmark targets are raycast, never the decorative
 // mesh, GLB or sea. Keyboard and the labeled shortcuts use the same routes.
 function Destinations({ walk, onPick }: Pick<StageProps, "walk" | "onPick">) {
+  // One tap on glass, not the beginning of a camera swipe. Mouse and pen retain
+  // their existing pointer-down response. useTouchLook filters drags in capture.
+  const tap = (run: (event: ThreeEvent<PointerEvent>) => void) => ({
+    onPointerDown: (event: ThreeEvent<PointerEvent>) => { if (event.pointerType!=="touch") run(event); },
+    onPointerUp: (event: ThreeEvent<PointerEvent>) => { if (event.pointerType==="touch") run(event); },
+  });
   const choose = (id: Station) => (event: ThreeEvent<PointerEvent>) => {
     event.stopPropagation();
     onPick(id);
   };
   const ground = ({ point }: ThreeEvent<PointerEvent>) => {
-    const x = MathUtils.clamp(point.x, -8, 8);
+    const x = MathUtils.clamp(point.x, -8, beachMaxX);
     const z = MathUtils.clamp(point.z, shore, 8);
     if (canStand(x, z)) walk.go({ x, z });
   };
   return <>
-    <mesh rotation-x={-Math.PI / 2} onPointerDown={ground}>
+    <mesh rotation-x={-Math.PI / 2} {...tap(ground)}>
       <planeGeometry args={[27, 34]} /><meshBasicMaterial visible={false} />
     </mesh>
-    <mesh position={[-4.4, 1.58, 0]} onPointerDown={choose("shop")}>
+    <mesh position={[-4.4, 1.58, 0]} {...tap(choose("shop"))}>
       <boxGeometry args={[4.5, 3.32, 2.05]} /><meshBasicMaterial visible={false} />
     </mesh>
-    <mesh position={[3.7, 0.71, 1.04]} onPointerDown={choose("fire")}>
+    <mesh position={[3.7, 0.71, 1.04]} {...tap(choose("fire"))}>
       <boxGeometry args={[2.55, 1.72, 2.21]} /><meshBasicMaterial visible={false} />
+    </mesh>
+    <mesh position={[boatLanding.x,.12,(boatLanding.end+shore)*.5]} {...tap(choose("boat"))}>
+      <boxGeometry args={[1.53,.52,shore-boatLanding.end+.22]} /><meshBasicMaterial visible={false} />
     </mesh>
     {spotIds.map(id => {
       const site = spots[id];
       return <mesh key={id} position={[site.x, 0.1, (site.end + shore) * 0.5]}
-        onPointerDown={choose(stationFor(id))}>
+        {...tap(choose(stationFor(id)))}>
         <boxGeometry args={[2 * site.halfWidth + 0.88, 0.6, shore - site.end + 0.61]} />
         <meshBasicMaterial visible={false} />
       </mesh>;
@@ -303,10 +332,14 @@ function follow(camera: Camera, framing: Framing, view: View, walk: BeachWalk, l
   }
 }
 
-function CameraAndWalk({ walk, onChange, onArrive, reduced, live, inspection, low }: StageProps & { reduced: boolean; low: boolean }) {
+function CameraAndWalk({ walk, boat, aboard, onBoatUpdate, onChange, onArrive, reduced, live, inspection, low, weather, tuning }:
+  StageProps & { reduced: boolean; low: boolean }) {
   const actor = useRef<Group>(null);
   const marker = useRef<Mesh>(null);
+  const groundShadow = useRef<Mesh>(null);
+  const boatCamera = useRef({ y: 0,heading: 0,zoom: 0,detail:0,active: false,board: 0,leave: false });
   const stride = useRef(0);
+  const boatFrame = useMemo(()=>({ seat:new Vector3(), stern:new Vector3(), rotation:new Euler(0,0,0,"YXZ") }),[]);
   const camera = useThree(state => state.camera);
   const size = useThree(state => state.size);
   const last = useRef({ near: null as Station | null, target: null as Station | null, seated: false });
@@ -322,6 +355,72 @@ function CameraAndWalk({ walk, onChange, onArrive, reduced, live, inspection, lo
   }, [camera, offset, walk]);
 
   useFrame(({ camera }, dt) => {
+    if (groundShadow.current) groundShadow.current.visible = !aboard;
+    boat.sea(dt, tuning?.wind ?? beachDefaults.wind, weather ?? "clear", reduced);
+    if (aboard && (boat.mode !== "ashore" || boatCamera.current.leave) && actor.current && marker.current) {
+      const step = Math.min(dt,.08);
+      const v = boatCamera.current;
+      if (!v.active) {
+        v.y=boat.height; v.heading=boat.heading; v.zoom=Number(Boolean(live));
+        v.board = reduced ? 1 : 0;
+        v.detail = 0;
+        v.active = true;
+      }
+      v.board = MathUtils.clamp(v.board+step*(v.leave ? -1.12 : .82),0,1);
+      const wasBoarding=boat.boarding;
+      const report = v.board >= 1 && !v.leave ? boat.step(step,walk.keys) : null;
+      if (wasBoarding && !boat.boarding) onBoatUpdate(boat.mode,boat.ready);
+      if (report === "dock" && !reduced) v.leave=true;
+      if ((report === "dock" && reduced) || (v.leave && v.board === 0)) {
+        v.leave=false;
+        boat.seated(false);
+        walk.shoreLanding();
+        onBoatUpdate("ashore",false);
+      } else {
+        if (report === "depth") onBoatUpdate(boat.mode,boat.ready);
+        // Follow the gangway in two steps: lead foot onto the stern, then
+        // two short planks toward the bench, before lowering into the seat.
+        const { seat,stern,rotation } = boatFrame;
+        rotation.set(boat.pitch,boat.heading,boat.roll,"YXZ");
+        stern.set(0,boatDeck,1.48).applyEuler(rotation);
+        seat.set(0,boatDeck,boatSeatZ).applyEuler(rotation);
+        const stepOn = MathUtils.smoothstep(v.board,0,.43);
+        const cross = MathUtils.smoothstep(v.board,.34,.87);
+        const toeLift = Math.sin(stepOn*Math.PI)*.12;
+        const sits = v.board >= .80;
+        boat.seated(sits);
+        walk.boardingAnimation(v.board < .80 && v.board > 0);
+        actor.current.position.set(
+          MathUtils.lerp(walk.x,boat.x+MathUtils.lerp(stern.x,seat.x,cross),stepOn),
+          MathUtils.lerp(deckHeight(walk.x,walk.z),boat.height+MathUtils.lerp(stern.y,seat.y,cross),stepOn)+toeLift,
+          MathUtils.lerp(walk.z,boat.z+MathUtils.lerp(stern.z,seat.z,cross),stepOn));
+        // The rig faces +Z, opposite the hull's convention. The
+        // half-turn around Y reverses both local roll/pitch signs.
+        actor.current.rotation.set(-boat.pitch*stepOn,boat.heading+Math.PI,-boat.roll*stepOn,"YXZ");
+        marker.current.visible = false;
+        const ease = reduced ? 1 : 1-Math.exp(-6.4*step);
+        const turn = boat.heading-v.heading;
+        v.heading += Math.atan2(Math.sin(turn),Math.cos(turn))*ease;
+        v.zoom += (Number(Boolean(live))-v.zoom)*ease;
+        // Filter the hull height, never the final clearance-corrected lens.
+        v.y += (boat.height-v.y)*(reduced || v.board<1 ? 1 : ease*.84);
+        const phase=live?.current.phase;
+        const closeup=phase==="baiting" ? 1 : phase==="ready" ? .32 : phase==="caught" ? .46 : 0;
+        v.detail += ((reduced ? 0 : closeup)-v.detail)*ease;
+        const orbit = boatOrbit(boat,v.heading + (1-stepOn)*.42,walk,offset.portrait,v.zoom,v.y,v.detail);
+        camera.position.set(orbit.x,orbit.y,orbit.z);
+        camera.rotation.set(-orbit.pitch,orbit.yaw,0,"YXZ");
+        if(camera instanceof PerspectiveCamera && Math.abs(camera.fov-orbit.fov)>.01){
+          camera.fov=orbit.fov; camera.updateProjectionMatrix();
+        }
+        return;
+      }
+    }
+    if (boatCamera.current.active) {
+      boatCamera.current.active = false;
+      view.current.x = walk.x; view.current.z = walk.z;
+      view.current.yaw = 0;
+    }
     if (inspection) {
       const close = inspection === "merchant";
       const narrow = offset.portrait > .45;
@@ -358,8 +457,9 @@ function CameraAndWalk({ walk, onChange, onArrive, reduced, live, inspection, lo
       }
     } else stride.current = 0.45;
     const hero = actor.current!;
-    const y = onDeck(walk.x, walk.z) ? 0.038 : 0;
+    const y = deckHeight(walk.x,walk.z);
     hero.position.set(walk.x, y, walk.z);
+    hero.rotation.x = hero.rotation.z = 0;
     const turn = walk.heading - hero.rotation.y;
     hero.rotation.y = live ? Math.PI : hero.rotation.y + Math.atan2(Math.sin(turn), Math.cos(turn)) * (reduced ? 1 : 1 - Math.exp(-16 * step));
     follow(camera, offset, view.current, walk, live, reduced ? 1 : 1 - Math.exp(-12 * step), reduced);
@@ -370,13 +470,13 @@ function CameraAndWalk({ walk, onChange, onArrive, reduced, live, inspection, lo
 
   return <>
     <group ref={actor} visible={!inspection}>
-      <mesh position-y={0.012} rotation-x={-Math.PI / 2} scale={[1.34, 0.93, 1]}>
+      <mesh ref={groundShadow} position-y={0.012} rotation-x={-Math.PI / 2} scale={[1.34, 0.93, 1]}>
         <circleGeometry args={[0.39, 18]} />
         <meshBasicMaterial color="#20102d" transparent depthWrite={false} opacity={0.36} />
       </mesh>
       <ModelBoundary>
         <Suspense fallback={<Traveler />}>
-          {characterAsset.url ? <PlayerModel walk={walk} url={characterAsset.url} live={live} low={low} frozen={Boolean(inspection)} /> : <Traveler />}
+          {characterAsset.url ? <PlayerModel walk={walk} url={characterAsset.url} live={live} low={low} boat={aboard ? boat : undefined} frozen={Boolean(inspection)} /> : <Traveler />}
         </Suspense>
       </ModelBoundary>
     </group>
@@ -389,7 +489,7 @@ function CameraAndWalk({ walk, onChange, onArrive, reduced, live, inspection, lo
 
 // Render on demand. While idling we only animate small ambient details,
 // rather than running a second full-rate game loop behind a shop or dialog.
-function FrameBudget({ walk, paused, idle, active, live }: Pick<StageProps, "walk" | "paused" | "live"> & { idle: number; active: number }) {
+function FrameBudget({ walk, paused, idle, active, live, boat }: Pick<StageProps, "walk" | "paused" | "live" | "boat"> & { idle: number; active: number }) {
   const invalidate = useThree(state => state.invalidate);
   useEffect(() => {
     if (paused) return;
@@ -398,7 +498,7 @@ function FrameBudget({ walk, paused, idle, active, live }: Pick<StageProps, "wal
     const tick = (now: number) => {
       const state = live?.current;
       const action = state && state.phase !== "ready" && state.phase !== "caught" && state.phase !== "missed" && state.phase !== "lost";
-      if (walk.path.length || walk.keys.size || walk.speed > 0 || revision !== walk.viewRevision) settle = now + 480;
+      if (walk.path.length || walk.keys.size || walk.stick.active || walk.speed > 0 || boat.touch.size || boat.stick.active || Math.abs(boat.speed) > .035 || boat.mode === "returning" || boat.boarding || revision !== walk.viewRevision) settle = now + 480;
       revision = walk.viewRevision;
       const interval = 1000 / (action || now < settle ? active : idle);
       if (!state?.paused && now - last >= interval - 0.85) {
@@ -411,8 +511,40 @@ function FrameBudget({ walk, paused, idle, active, live }: Pick<StageProps, "wal
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [invalidate, walk, paused, active, idle, live]);
+  }, [invalidate, walk, paused, active, idle, live, boat]);
   return null;
+}
+
+function BoatMeshes({ boat, low }: { boat: SeaBoat; low:boolean }) {
+  const hull = useRef<Mesh>(null);
+  const hullShader = useRef<ShaderMaterial>(null);
+  const dockShader = useRef<ShaderMaterial>(null);
+  const hullArt = useMemo(() => buildFishingBoat(low,true), [low]);
+  const pierArt = useMemo(() => buildBoatLanding(low), [low]);
+  const hullMat = useMemo(() => ({
+    kind: {value:3}, time:{value:0}, windStrength:{value:0}, detail:{value:low ? 0 : 1}, overcast:{value:0},
+  }),[low]);
+  const dockMat = useMemo(() => ({
+    kind: {value:3}, time:{value:0}, windStrength:{value:0}, detail:{value:low ? 0 : 1}, overcast:{value:0},
+  }),[low]);
+  useEffect(() => () => { hullArt.dispose(); pierArt.dispose(); },[hullArt,pierArt]);
+  useFrame(() => {
+    if(hullShader.current) hullShader.current.uniforms.overcast.value=boat.cover;
+    if(dockShader.current) dockShader.current.uniforms.overcast.value=boat.cover;
+    hull.current?.position.set(boat.x,boat.height,boat.z);
+    hull.current?.rotation.set(boat.pitch,boat.heading,boat.roll,"YXZ");
+  });
+  return <>
+    <mesh geometry={pierArt} name="boarding pier">
+      <shaderMaterial side={DoubleSide} vertexColors toneMapped={false} uniforms={dockMat} ref={dockShader}
+        vertexShader={beachSurfaceVertex} fragmentShader={beachSurfaceFragment}/>
+    </mesh>
+    <mesh ref={hull} geometry={hullArt} name="fishing skiff">
+      <shaderMaterial side={DoubleSide} vertexColors toneMapped={false} uniforms={hullMat} ref={hullShader}
+        vertexShader={beachSurfaceVertex} fragmentShader={beachSurfaceFragment}/>
+      <Oars boat={boat} low={low} />
+    </mesh>
+  </>;
 }
 
 function screenBudget() {
@@ -446,12 +578,14 @@ export const BeachScene = memo(function BeachScene(props: StageProps) {
     <color attach="background" args={["#ff9d73"]} />
     <CoastLights weather={weather} />
     {profile.showFps && <FpsMeter />}
-    <FrameBudget walk={props.walk} live={props.live} paused={props.paused} idle={reduced ? 8 : low ? 15 : 24} active={reduced ? Math.min(30, profile.rate) : profile.rate} />
+    <FrameBudget walk={props.walk} boat={props.boat} live={props.live} paused={props.paused} idle={reduced ? 8 : low ? 15 : 24} active={reduced ? Math.min(30, profile.rate) : profile.rate} />
     <CameraAndWalk {...props} reduced={reduced} low={low} />
-    <Tide reduced={reduced} particles={profile.effects} low={low} weather={weather}
+    <Tide reduced={reduced} boat={props.boat} particles={profile.effects} low={low} weather={weather}
       windStrength={tuning.wind} waveDetail={profile.quality} onThunder={props.onThunder} />
     {profile.effects && <PierLights />}
-    <Landscape walk={props.walk} fishing={Boolean(props.live)} reduced={reduced} low={low} weather={weather} wind={tuning.wind} />
-    {!props.paused && !props.locked && !props.live && !props.inspection && <Destinations walk={props.walk} onPick={props.onPick} />}
+    <Landscape walk={props.walk} fishing={Boolean(props.live && !props.aboard)} inspection={Boolean(props.inspection)} reduced={reduced} low={low} weather={weather} wind={tuning.wind} />
+    <BoatMeshes boat={props.boat} low={low} />
+    <ShoreLife walk={props.walk} reduced={reduced} low={low} onBoat={props.aboard} windStrength={tuning.wind} weather={weather} />
+    {!props.aboard && !props.paused && !props.locked && !props.live && !props.inspection && <Destinations walk={props.walk} onPick={props.onPick} />}
   </Canvas>;
 });

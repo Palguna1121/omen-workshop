@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { weatherLabels, type WeatherMode } from "./weather";
 import { beachDefaults, qualityLabels, windLabel, type BeachTuning } from "./beachSettings";
+import { DisplaySettings } from "@/ui/AppDisplay";
 import styles from "./WeatherControl.module.css";
 
 const modes = ["clear", "rain", "storm"] as const;
@@ -21,7 +22,7 @@ export function WeatherControl({ mode, change, tuning, tune, inFishing = false }
   tuning: BeachTuning; tune: (options: Partial<BeachTuning>) => void; inFishing?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [view, setView] = useState<"weather" | "graphics">("weather");
+  const [view, setView] = useState<"weather" | "graphics" | "display">("weather");
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const optionsId = useId();
@@ -56,6 +57,7 @@ export function WeatherControl({ mode, change, tuning, tune, inFishing = false }
       <div className={styles.tabs} aria-label="Bagian pengaturan">
         <button type="button" data-beach-settings-tab="weather" aria-pressed={view === "weather"} onClick={() => setView("weather")}>Cuaca</button>
         <button type="button" data-beach-settings-tab="graphics" aria-pressed={view === "graphics"} onClick={() => setView("graphics")}>Grafis</button>
+        <button type="button" data-beach-settings-tab="display" aria-pressed={view === "display"} onClick={() => setView("display")}>Layar</button>
       </div>
       {view === "weather" ? <>
         <fieldset className={styles.field}>
@@ -77,7 +79,7 @@ export function WeatherControl({ mode, change, tuning, tune, inFishing = false }
               aria-pressed={Math.abs(tuning.wind - strength) < .005} onClick={() => tune({ wind: strength })}>{label}</button>)}
         </div>
         <p>Angin mengubah ombak lepas dan riak, bukan waktu menyambar ikan.</p>
-      </> : <>
+      </> : view === "display" ? <DisplaySettings /> : <>
         <label className={styles.setting}>Kualitas
           <select data-beach-quality="" value={tuning.quality}
             onChange={e => tune({ quality: e.target.value as BeachTuning["quality"], scale: null, rate: null, effects: null })}>

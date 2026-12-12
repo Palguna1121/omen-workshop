@@ -112,3 +112,34 @@ export function thunderCue() {
   source.stop(now + 1.7);
   source.onended = () => { low.disconnect(); level.disconnect(); };
 }
+
+/** Small water pulses on left/right blade entry, rather than a motor hum. */
+export function playOars(boat: import("./seaBoat").SeaBoat) {
+  const a = audio();
+  if (!a) return;
+  const {ctx,buses} = a;
+  const source = rainNoise(ctx);
+  const pulses = [false,false];
+  const timer = window.setInterval(() => {
+    for(const [id,oar] of [boat.row.left,boat.row.right].entries()) {
+      const wet = oar.splash > .20;
+      if(wet && !pulses[id] && boat.row.stowed < .38) {
+        const t=ctx.currentTime;
+        const node=ctx.createBufferSource();
+        const filter=ctx.createBiquadFilter();
+        const amp=ctx.createGain();
+        node.buffer=source; node.playbackRate.value=.63+.11*id;
+        filter.type="bandpass";filter.frequency.value=530+oar.splash*310;filter.Q.value=.58;
+        amp.gain.value=0;
+        amp.gain.setValueAtTime(.0001,t);
+        amp.gain.linearRampToValueAtTime(.078+oar.splash*.10,t+.017+id*.009);
+        amp.gain.exponentialRampToValueAtTime(.0001,t+.24+oar.splash*.06);
+        node.connect(filter).connect(amp).connect(buses.ambient);
+        node.onended=()=>{node.disconnect();filter.disconnect();amp.disconnect();};
+        node.start(t+id*.013, oar.splash*1.2, .39);
+      }
+      pulses[id]=wet;
+    }
+  },45);
+  return ()=>window.clearInterval(timer);
+}

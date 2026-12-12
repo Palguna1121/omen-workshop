@@ -1,0 +1,41 @@
+.dialog {
+  --safe-x: max(env(safe-area-inset-left), env(safe-area-inset-right));
+  --safe-y: max(env(safe-area-inset-top), env(safe-area-inset-bottom));
+  margin: auto;
+  width: min(420px, calc(100% - 24px - 2 * var(--safe-x)));
+  max-width: none;
+  max-height: calc(100dvh - 24px - 2 * var(--safe-y));
+  padding: 0 clamp(16px, 4vw, 24px) 18px;
+  border-radius: 23px;
+  border: 1px solid #ffeed42d;
+  background: #211831;
+  color: #fff3e9;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  pointer-events: auto;
+  box-shadow: 0 16px 45px #09031566;
+}
+.dialog::backdrop { background: #090315b8; }
+.dialog header {
+  display: flex;
+  position: sticky;
+  top: 0;
+  align-items: center;
+  justify-content: space-between;
+  background: #211831;
+  font: 600 22px/1.1 var(--display);
+  padding-block: 10px;
+  gap: 12px;
+}
+.dialog header button {
+  width: 46px;
+  padding: 0;
+  min-height: 46px;
+  border: 1px solid #fff2ed35;
+  background: #3a2a49;
+  border-radius: 15px;
+  flex-shrink: 0;
+}
+.dialog [data-display-settings] button { width: auto; min-height: 46px; padding-inline: 14px; touch-action: manipulation; }
+.dialog [data-display-settings] p { font-size: 12px; line-height: 1.48; }

@@ -61,3 +61,15 @@ Kekuatan angin memberi amplitudo/profil riak pada shader, laju buih dan kemiring
 Kios dan Pak Ranu dikompilasi sebagai satu mesh statis terindeks (20.328 segitiga, 16.761 vertex), termasuk kaca mata, relief papan, rak, etalase umpan, dan model rak joran. Empat joran memakai rancangan warna yang sama di rak dan saat digunakan. Joran tangan memakai geometri lebih rendah pada preset Ringan; lengkung batang, cincin dan senar bergerak bersama. Ikan 3D memiliki profil, sirip dan gerak ekor sesuai kelompoknya. Semua dibuat lokal, tanpa unduhan runtime baru.
 
 Pesisir memakai satu penampang pasir yang juga dipakai shader air untuk menghitung garis kontak. Ombak pecah di area dangkal, buih maju lalu surut dan pasir menyimpan kilap basah sementara. Jukung kayu prosedural memakai satu geometri dengan sekat, cadik, dayung dan sambungan layar; posisi mengikuti sampel gelombang di seputar lambung. Burung terbang dalam satu batch kecil, tanpa aset unduhan atau simulator fisika tambahan.
+
+### Detail pantai dan zona lepas pantai
+
+Karang bercabang, papan dermaga, tali, rumput, daun palem, batu berlapis, bintang laut, kursi, dan mercusuar dibentuk lokal dan digabung per landmark. Jangkar/kemudi memakai model perahu lain: lambung kayu, motor, fender, kotak perbekalan, pelampung, serta dek masuk dari dermaga kanan. Lambung dan dermaga baru memakai dua draw call bersama; jejak air dan respon angin tidak membutuhkan kamera refleksi tambahan.
+
+Kepiting dan jejak kaki masing-masing memakai batch instans berukuran tetap. Kepiting bergerak singkat dan menghindar dari Omen; jejak tumit/tapak mengikuti langkah hanya di pasir, kemudian memudar atau terhapus sapuan air. Tiap ikan punya bentuk dan tekstur proseduralnya sendiri, dengan insang, mata, sirip, serta lapisan sisik atau kulit sesuai jenis. Ikan memakai satu draw call ketika diangkat; mode Ringan memangkas detail kecil, bukan mengganti ikan dengan sprite.
+
+### Perahu dayung dan laut terbuka
+
+Mode dayung mengganti motor pajangan dengan bangku, dudukan joran serta dua dayung. Tangan Omen mengikuti pegangan pada model aslinya. Dayung masuk dan keluar air mengikuti aba-aba kemudi; riak dan busa menggunakan shader air yang sudah ada. Saat jangkar turun, dayung tersimpan di samping lambung. Perahu, senar, dan pelampung membaca gelombang yang sama. Saat memasang umpan atau mengangkat hasil tangkapan, Omen tetap memakai pose duduk.
+
+Jalur dibuka bertahap di luar teluk. Horizon mendapat siluet pulau dan gerbang karang, dengan rambu suar di luar lintasan. Model tambahan masuk ke batch horizon yang sama, tanpa tekstur unduhan.

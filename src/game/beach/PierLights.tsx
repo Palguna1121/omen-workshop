@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { AdditiveBlending, BufferGeometry, Color, Float32BufferAttribute } from "three";
 import { destinations } from "./navigation";
+import { lighthouseX } from "./headland";
 
 const lightVertex = /* glsl */ `
   varying vec3 glow;
@@ -34,7 +35,7 @@ function points() {
     }
   }
   for (const side of [-1,1]) put(destinations.shop.x + side*1.85,1.98,.75,"#ffd294");
-  put(13,4.3,-26,"#fff2c8");
+  put(lighthouseX,4.3,-26,"#fff2c8");
   return new BufferGeometry()
     .setAttribute("position", new Float32BufferAttribute(pos, 3))
     .setAttribute("color", new Float32BufferAttribute(rgb, 3));

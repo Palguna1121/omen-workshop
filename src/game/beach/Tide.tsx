@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { AdditiveBlending, BackSide, BufferGeometry, DoubleSide, Float32BufferAttribute, MathUtils, type LineSegments, type ShaderMaterial } from "three";
+import { BackSide, BufferGeometry, DoubleSide, Euler, Float32BufferAttribute, MathUtils, Vector3, Vector4, type LineSegments, type ShaderMaterial } from "three";
 import { gullGeometry, gullFragment, gullVertex } from "./gulls";
 import { seaLevel } from "./coastline";
 import { fire } from "./navigation";
@@ -9,19 +9,20 @@ import {
   weatherAmount, windAmount, windMap, type WaveDetail,
 } from "./ocean";
 import type { WeatherMode } from "./weather";
+import type { SeaBoat } from "./seaBoat";
 
 function flameGeometry() {
   const p: number[] = [], rgb: number[] = [];
   const colors = [[1, 0.123, 0.018], [1, 0.36, 0.032], [1, 0.86, 0.19], [1, 0.97, 0.42]];
-  for (let i = 0; i < 11; i++) {
+  for (let i = 0; i < 13; i++) {
     const a = 2.4 * i;
     const r = i === 0 ? 0 : 0.3 + (i % 2) * 0.14;
     const x = r * Math.cos(a), z = r * Math.sin(a);
-    const height = i === 0 ? 1.59 : 0.68 + (i % 4) * 0.16;
+    const height = i === 0 ? 1.46 : 0.39 + (i % 7) * 0.143;
     const add = (j: number, ring: number) => {
       const t = j * Math.PI / 3;
       const width = (i === 0 ? 0.37 : 0.234) * [0.75, 1.12, 0.54, 0][ring];
-      const up = [0, 0.22, 0.61, 1][ring];
+      const up = [0, 0.19, 0.57, 1][ring];
       p.push(x * (1 - up * 0.27) + Math.cos(t) * width + Math.sin(up * 5 + i) * up * 0.11,
         height * up, z * (1 - up * 0.2) + Math.sin(t) * width);
       rgb.push(...colors[[1, 3, 2, 0][ring]]);
@@ -41,48 +42,68 @@ function flameGeometry() {
 
 const flameVertex = /* glsl */ `
   uniform float time;
+  uniform float windStrength;
   varying vec3 tint;
+  varying vec3 coals;
   void main(){
     tint = color;
+    coals=position;
     vec3 p = position;
     float t = time * 6. + position.z * 7.1;
-    p.x += position.y * (.131 * sin(t) + .056 * cos(t * 2.14));
+    p.x += position.y * (.107 * sin(t) + .073 * cos(t * 2.14) + (.033+.23*windStrength)*position.y);
     p.y *= .94 + .124 * sin(t * .83 + position.x * 6.17);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.);
   }
 `;
 
 const flameFragment = /* glsl */ `
+  uniform float time;
   varying vec3 tint;
+  varying vec3 coals;
   void main(){
-    gl_FragColor = vec4(tint, 1.);
+    float strands=.5+.5*sin(coals.x*41. + coals.z*12. + coals.y*13. - time*7. + 1.4*sin(coals.y*19.+coals.z*23.));
+    float base=1.-smoothstep(.18,.77,coals.y);
+    vec3 glow = tint*(.57+.42*strands)+base*vec3(.21,.10,.029);
+    glow *= .83+.29*sin(coals.y*8.2 + coals.x*4. - time*4.);
+    gl_FragColor = vec4(glow, 1.);
     #include <colorspace_fragment>
   }
 `;
 
 const sparksVertex = /* glsl */ `
   uniform float time;
+  uniform float windStrength;
   varying float brightness;
+  varying float ash;
   void main(){
-    float u = fract(position.y + time * .47);
-    vec3 p = vec3(position.x * (.23 + .25*u) + sin(u*7. + position.x)*.12, u * 2.1, position.z * .35);
+    ash = step(1.,position.y);
+    float speed = mix(.47,.15,ash);
+    float u = fract(position.y + time * speed);
+    vec3 p = vec3(position.x * (.23 + .25*u) + sin(u*7. + position.x)*.12,
+      u * mix(2.1,3.6,ash), position.z * .35 + ash*(u*.14));
+    p.x += (1.+ash)*(.11+.46*windStrength)*u*u;
     vec4 view = modelViewMatrix * vec4(p, 1.);
     gl_Position = projectionMatrix * view;
-    gl_PointSize = clamp(34. / -view.z, 1., 5.);
-    brightness = 1. - smoothstep(.42,.99,u);
+    gl_PointSize = mix(clamp(34./-view.z,1.,5.),clamp((22.+74.*u)/-view.z,2.,24.),ash);
+    brightness = (1. - smoothstep(.39,.99,u))*mix(1.,.32*smoothstep(.07,.32,u),ash);
   }
 `;
 
 const sparksFragment = /* glsl */ `
   varying float brightness;
+  varying float ash;
   void main(){
-    gl_FragColor = vec4(1.,.69,.25, brightness);
+    vec2 d=2.*gl_PointCoord-1.;
+    float spot = 1.-smoothstep(.08,1.,dot(d,d));
+    vec3 ember = mix(vec3(1.,.20,.035),vec3(1.,.79,.29),spot);
+    vec3 smoke = mix(vec3(.68,.45,.34),vec3(.29,.28,.31),ash);
+    gl_FragColor = vec4(mix(ember,smoke,ash),brightness*spot*spot);
   }
 `;
 
 function embers() {
   const xyz = [];
-  for (let i = 0; i < 24; i++) xyz.push(Math.sin(i * 17), i / 24, Math.cos(i * 18.74));
+  for (let i = 0; i < 42; i++) xyz.push(Math.sin(i * 17), i < 27 ? i / 27 : 1 + (i-27)/15, Math.cos(i * 18.74));
   return new BufferGeometry().setAttribute("position", new Float32BufferAttribute(xyz, 3));
 }
 
@@ -141,6 +162,7 @@ type TideProps = {
   windStrength?: number;
   waveDetail?: WaveDetail;
   onThunder?: () => void;
+  boat?: SeaBoat;
 };
 
 const grids = {
@@ -148,7 +170,7 @@ const grids = {
 } as const;
 
 export function Tide({
-  reduced, particles, low = false, weather = "clear", onThunder,
+  reduced, particles, low = false, weather = "clear", onThunder, boat,
   windStrength = defaultWind, waveDetail = low ? "low" : "normal",
 }: TideProps) {
   const lightSea = waveDetail === "low";
@@ -156,11 +178,13 @@ export function Tide({
   useEffect(() => () => wind.dispose(), [wind]);
   const skyDefines = useMemo(() => ({ LIGHT_COAST: low }), [low]);
   const seaDefines = useMemo(() => ({ LIGHT_COAST: lightSea, FINE_SURF: waveDetail === "high" }), [lightSea, waveDetail]);
-  const uniforms = useMemo(() => ({ time: { value: 0 } }), []);
+  const uniforms = useMemo(() => ({ time: { value: 0 }, windStrength: { value: defaultWind } }), []);
   const seaUniforms = useMemo(() => ({
     ...uniforms, wind: { value: wind }, overcast: { value: 0 }, flash: { value: 0 },
-    flowTime: { value: 0 }, windStrength: { value: defaultWind },
+    flowTime: { value: 0 }, windStrength: { value: defaultWind }, skiff: { value: new Vector4(0,0,0,0) },
+    pulseLeft:{value:new Vector4(0,0,0,2)}, pulseRight:{value:new Vector4(0,0,0,2)},
   }), [uniforms, wind]);
+  const blade = useMemo(()=>({ position:new Vector3(), rotation:new Euler(0,0,0,"YXZ") }),[]);
   const drift = useRef({
     time: 0, flow: 0, wind: windAmount(windStrength), cover: weatherAmount(weather),
     pulse: 0, lastThunder: -Infinity,
@@ -197,6 +221,21 @@ export function Tide({
     }
     state.pulse = flash;
     if (rain.current) rain.current.visible = state.cover > .02;
+    if (boat && water.current) {
+      const u = water.current.uniforms;
+      u.skiff.value.set(boat.x,boat.z,boat.heading,reduced ? 0 : boat.wakeSpeed);
+      blade.rotation.set(boat.pitch,boat.heading,boat.roll,"YXZ");
+      for(const [oar,ripple] of [[boat.row.left,u.pulseLeft.value],[boat.row.right,u.pulseRight.value]] as const) {
+        if(!reduced && boat.row.stowed < .4 && (boat.mode === "driving" || boat.mode === "returning") && oar.splash > .10) {
+          const p=blade.position.copy(oar.blade).applyEuler(blade.rotation);
+          const x=boat.x+p.x, z=boat.z+p.z;
+          const entry = MathUtils.smoothstep(boat.surface(x,z)-boat.height-p.y,-.13,.10);
+          if(entry>.12) ripple.set(x,z,oar.splash*entry,0);
+          else ripple.w += step;
+        } else ripple.w += step;
+        if(ripple.w>=1.15 || reduced) ripple.z=0;
+      }
+    }
     for (const material of [sky.current, water.current, rain.current?.material, flock.current]) {
       if (!material) continue;
       material.uniforms.time.value = time;
@@ -205,8 +244,11 @@ export function Tide({
       material.uniforms.overcast.value = state.cover;
       material.uniforms.flash.value = flash;
     }
-    if (firelight.current) firelight.current.uniforms.time.value = time;
-    if (particlesMat.current) particlesMat.current.uniforms.time.value = time;
+    for(const material of [firelight.current,particlesMat.current]) {
+      if(!material) continue;
+      material.uniforms.time.value = time;
+      material.uniforms.windStrength.value = state.wind;
+    }
   });
   return <>
     <mesh renderOrder={20} frustumCulled={false}>
@@ -228,7 +270,7 @@ export function Tide({
         <shaderMaterial ref={firelight} side={DoubleSide} vertexColors uniforms={uniforms} vertexShader={flameVertex} fragmentShader={flameFragment} />
       </mesh>
       {particles && !reduced && <points geometry={sparks} position={[0, 0.4, 0]}>
-        <shaderMaterial ref={particlesMat} transparent depthWrite={false} blending={AdditiveBlending} uniforms={uniforms}
+        <shaderMaterial ref={particlesMat} transparent depthWrite={false} uniforms={uniforms}
           vertexShader={sparksVertex} fragmentShader={sparksFragment} />
       </points>}
     </group>

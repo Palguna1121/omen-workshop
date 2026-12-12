@@ -1,4 +1,4 @@
-import type { SpotId } from "../spots";
+import type { FishingLocation } from "../spots";
 import { baits, rods, type Bait, type Fish, type Phase, type Rod } from "./angling";
 
 // Shared by the DOM game and the beach's existing renderer. Never rerender React
@@ -14,7 +14,7 @@ export type FishingPose = {
   rod: Rod;
   bait: Bait;
   fish?: Fish;
-  spot: SpotId;
+  spot: FishingLocation;
 };
 export type LiveFishing = { current: FishingPose };
 

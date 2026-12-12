@@ -5,7 +5,6 @@ import { runtime } from "@/game/runtime";
 import { BOUNDS, GARAGE, HOUSE } from "@/game/world/layout";
 import { iconPaths } from "./Icon";
 import { Dialog } from "./Dialog";
-import { TravelButton } from "./TravelButton";
 
 // Jendela peta (koordinat dunia): plot + sedikit tepi. Utara = -z (atas).
 const VIEW = { minX: BOUNDS.minX - 2, maxX: BOUNDS.maxX + 2, minZ: BOUNDS.minZ - 1.5, maxZ: BOUNDS.maxZ + 2 };
@@ -130,7 +129,7 @@ function drawBase(p: Painter, labels: boolean) {
     if (spot.id === "roof") continue;
     if (labels) {
       icon(p, spot.icon, spot.position[0], spot.position[2], 13, spot.color);
-      if (spot.id === "beachGate") label(p, "Portal Pantai Bara", spot.position[0], spot.position[2] - 1.05, 10, spot.color);
+      if (spot.id === "arcadeGate") label(p, spot.object, spot.position[0], spot.position[2] - 1.05, 10, spot.color);
     }
     else {
       ctx.fillStyle = spot.color;
@@ -297,8 +296,7 @@ export function MapOverlay() {
   if (!open) return null;
   const width = Math.min(700, (typeof window === "undefined" ? 700 : window.innerWidth) - 80);
   return (
-    <Dialog title="Peta workshop" subtitle="Tujuan perjalanan" onClose={() => useGameStore.getState().toggleMap(false)} wide>
-      <TravelButton destination="beach" map />
+    <Dialog title="Peta workshop" subtitle="Lokasi dan benda interaktif" onClose={() => useGameStore.getState().toggleMap(false)} wide>
       <div className="map-layout">
         <MapCanvas width={width} large className="map-canvas" />
         <ul className="map-legend">
