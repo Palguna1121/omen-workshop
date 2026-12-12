@@ -1,5 +1,7 @@
 export const weatherLabels = { clear: "Cerah", rain: "Hujan", storm: "Petir" } as const;
 export type WeatherMode = keyof typeof weatherLabels;
+// Menu can return focus to its now-closed toggle without swallowing gameplay.
+export const weatherFocusSelector = "[data-weather-panel],[data-weather-toggle][aria-expanded=true]";
 const key = "workshop-omen:cuaca-pantai";
 
 export function weatherMode(value?: string | null): WeatherMode {

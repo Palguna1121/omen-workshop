@@ -1713,6 +1713,19 @@ body {
 .map-destination b, .map-destination small { display: block; }
 .map-destination small { color: var(--muted); }
 
+/* Jangan baca ulang piksel kanvas bergerak untuk blur setiap widget.
+   Pertahankan warna, bingkai, dan pose HUD tanpa backdrop render tambahan. */
+.game-shell:where(.phase-playing,.phase-intro) :is(
+  .widget, .minimap, .crystal-counter, .interaction-prompt button,
+  .explore-hint, .controls-guide, .world-marker, .toast, .lock-hint
+) {
+  backdrop-filter: none;
+  background-color: #21172e;
+}
+.game-shell:where(.phase-playing,.phase-intro) .icon-widget:hover {
+  background-color: #312341;
+}
+
 /* Ringan still keeps readable controls without sampling a moving 3D backdrop. */
 .game-shell[data-render-light="true"] :is(
   .widget, .minimap, .brand-mark, .hero-chip, .crystal-counter,

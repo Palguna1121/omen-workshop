@@ -1,4 +1,43 @@
-import type { P, ShopMesh } from "./shopMesh";
+import { Uint8BufferAttribute } from "three";
+import { ShopMesh, type P } from "./shopMesh";
+import { joint, type Joint } from "./ranuPose";
+
+// All shop geometry keeps its original indices, normals and baked colours.
+// Two bytes per vertex: joint ID, plus a soft cuff blend. Untagged kiosk
+// boards, jars, display rods and the grounded legs all use the identity.
+export class KioskMesh extends ShopMesh {
+  private readonly ranges: [number, Joint, number][] = [];
+
+  begin(part: Joint) {
+    this.ranges.push([this.xyz.length / 3, part, 255]);
+  }
+
+  // Equal weights around each ring preserve its cross-section as the
+  // elbow bends. The last ring of a sleeve and its cuff tilt together.
+  arm(part: Joint, color: string, path: P[], radii: number[], weights: number[]) {
+    const segments = 10;
+    for (let i = 0; i < path.length; i++) {
+      this.ranges.push([this.xyz.length / 3 + segments * i, part, Math.round(weights[i] * 255)]);
+    }
+    this.tube(color, path, radii, segments);
+  }
+
+  override finish(center: number) {
+    const geometry = super.finish(center);
+    const count = geometry.attributes.position.count;
+    const ids = new Uint8Array(count * 2);
+    for (let i = 0; i < this.ranges.length; i++) {
+      const [start, part, weight] = this.ranges[i];
+      const end = this.ranges[i+1]?.[0] ?? count;
+      for (let v = start; v < end; v++) {
+        ids[v*2] = part;
+        ids[v*2+1] = weight;
+      }
+    }
+    geometry.setAttribute("ranuSkin", new Uint8BufferAttribute(ids, 2));
+    return geometry;
+  }
+}
 
 const skin = "#cb825b", warm = "#df9668", shadow = "#9b513d";
 const silver = "#e9e0c3", grey = "#a7a89d";
@@ -6,9 +45,10 @@ const brass = "#e2a95d", coat = "#237475", apron = "#ad613a";
 const sides = [-1, 1];
 
 /** Pak Ranu faces +Z. Lengths in metres; hands and wrists rest on the 1 m counter. */
-export function addRanu(m: ShopMesh) {
+export function addRanu(m: KioskMesh) {
   // Rolled indigo sleeves, worn waxed apron, brass fasteners.
   m.profile("#253946", 0, 0, [[.08,.19,.12],[.87,.224,.145]], 10);
+  m.begin(joint.chest);
   m.profile(coat, 0, .048, [
     [.87,.231,.17,0,"#164f57"], [1.11,.253,.193], [1.29,.265,.169,.019],
     [1.408,.285,.15,.026], [1.473,.214,.114,.037], [1.501,.092,.078,.056],
@@ -20,19 +60,22 @@ export function addRanu(m: ShopMesh) {
   m.tube("#663830",[[-.049,1.17,.256],[-.031,1.235,.253]],.009,6);
   m.oval(brass,[-.032,1.234,.254],[.011,.012,.011],6,3);
   for (const s of sides) {
+    m.begin(joint.chest);
     m.patch("#328d88", [.015*s,1.366,.245],[.167*s,1.416,.218],[.1*s,1.503,.16]);
     m.tube("#66392d",[[.178*s,1.465,.178],[.166*s,1.433,.204],[.126*s,1.267,.249]],.025,6);
     m.oval(brass,[.127*s,1.277,.271],[.015,.016,.006],8,4);
-    m.tube(coat,[[.169*s,1.373,.089],[.249*s,1.372,.093],[.303*s,1.306,.133],[.342*s,1.162,.194]],
-      [.086,.102,.099,.079],10);
-    m.tube("#3f9390",[[.329*s,1.225,.175],[.349*s,1.169,.198],[.346*s,1.151,.215]], [.089,.096,.083],10);
-    m.tube(skin,[[.345*s,1.178,.201],[.35*s,1.106,.242],[.331*s,1.074,.331],[.254*s,1.055,.552]],
-      [.074,.078,.07,.05],10);
+    const arm = s < 0 ? joint.waveArm : joint.reachArm;
+    m.arm(arm,coat,[[.169*s,1.373,.089],[.249*s,1.372,.093],[.303*s,1.306,.133],[.342*s,1.162,.194]],
+      [.086,.102,.099,.079],[0,.02,.08,.22]);
+    m.arm(arm,"#3f9390",[[.329*s,1.225,.175],[.349*s,1.169,.198],[.346*s,1.151,.215]], [.089,.096,.083],[.22,.22,.22]);
+    m.arm(arm,skin,[[.345*s,1.178,.201],[.35*s,1.106,.242],[.331*s,1.074,.331],[.254*s,1.055,.552]],
+      [.074,.078,.07,.05],[.22,.44,.75,1]);
     if (s === 1) {
       m.tube("#553238",[[.287,1.061,.46],[.274,1.059,.496]],.06,10);
       m.oval(brass,[.281,1.119,.478],[.024,.011,.025],10,4);
       m.oval("#163e44",[.281,1.129,.478],[.018,.005,.018],10,3);
     }
+    m.begin(s < 0 ? joint.waveHand : joint.reachHand);
     m.oval(warm,[s*.245,1.047,.593],[.071,.048,.087],10,5);
     for (let finger=0; finger<4; finger++) {
       const x = .201 + .029 * finger;
@@ -43,11 +86,12 @@ export function addRanu(m: ShopMesh) {
     }
     m.tube(warm,[[s*.211,1.045,.557],[s*.172,1.031,.604],[s*.146,1.022,.654]], [.034,.024,.018],8);
   }
+  m.begin(joint.head);
   portrait(m);
   strawHat(m);
 }
 
-function portrait(m: ShopMesh) {
+function portrait(m: KioskMesh) {
   // Broad temples, cheekbones and narrow jaw, with a shaded brow under the brim.
   m.profile(skin, 0, .122, [
     [1.513,.067,.069,.048], [1.557,.117,.116,.022], [1.624,.141,.143,.014],
@@ -66,9 +110,11 @@ function portrait(m: ShopMesh) {
     m.tube(i%2 ? "#ccc8b5" : silver,[[x,1.568,.298-d*d*.027],[x*.91,1.512,.299-d*d*.037],[x*.78,1.44+d*.031,.247]],
       [.015,.018,.003],6);
   }
+  m.begin(joint.smile);
   m.oval("#69342d",[0,1.595,.282],[.072,.025,.017],14,4);
   m.tube("#995046",[[-.062,1.602,.29],[-.029,1.584,.301],[0,1.581,.304],[.029,1.584,.301],[.062,1.602,.29]],.007,6);
   for (const s of sides) {
+    m.begin(joint.head);
     m.oval(skin,[s*.153,1.691,.127],[.033,.056,.036]);
     m.oval(shadow,[s*.162,1.694,.154],[.018,.032,.016],8,4);
     m.tube(silver,[[s*.147,1.813,.142],[s*.148,1.741,.171],[s*.141,1.65,.173],[s*.121,1.593,.178]],
@@ -78,15 +124,19 @@ function portrait(m: ShopMesh) {
     m.tube(shadow,[[s*.084,1.691,.264],[s*.1,1.698,.251],[s*.118,1.704,.233]], [.001,.003,.001],5);
     m.tube("#b46547",[[s*.042,1.657,.28],[s*.069,1.638,.269],[s*.081,1.617,.258]], [.002,.004,.001],5);
     const eye = s*.061;
+    m.begin(joint.eye);
     m.oval("#633b32",[eye,1.722,.265],[.041,.022,.017],12,5);
     m.oval("#ffecca",[eye,1.718,.269],[.035,.016,.016],12,5);
+    m.begin(joint.iris);
     m.oval("#4e3027",[eye,1.72,.283],[.016,.017,.006],12,5);
     m.oval("#1f2026",[eye,1.719,.288],[.010,.012,.004],9,4);
     m.oval("#fff5d7",[eye-.004,1.725,.292],[.004,.004,.002],7,3);
+    m.begin(joint.brow);
     m.tube(grey,[[s*.019,1.759,.277],[s*.052,1.777,.277],[s*.088,1.774,.256],[s*.119,1.751,.232]],
       [.009,.015,.014,.003],7);
     m.tube(silver,[[s*.018,1.763,.28],[s*.054,1.783,.281],[s*.092,1.777,.257],[s*.115,1.76,.239]],
       [.005,.009,.007,.002],6);
+    m.begin(joint.head);
     // Rounded reading glasses, curved temples resting just above the ears.
     const rim: P[] = [];
     for (let i=0; i<=24; i++) {

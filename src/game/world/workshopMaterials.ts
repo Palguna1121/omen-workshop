@@ -51,19 +51,26 @@ const sampling = /* glsl */ `
   vec2 omUv = vNormalMapUv * omResponse.z;
   vec2 omDx = dFdx(omUv), omDy = dFdy(omUv);
   float omFade = 1. - smoothstep(.021,.071,max(length(omDx),length(omDy)));
-  // A wrap-around gutter and continuous derivatives avoid atlas bleed at joins.
-  vec2 omCoord = omTile.xy + omTile.zw * ((1. + 62. * fract(omUv)) / 64.);
-  vec2 omStep = omTile.zw * (62./64.);
-  vec3 omRelief = textureGrad(normalMap,omCoord,omDx*omStep,omDy*omStep).rgb;
-  vec2 omSlope = (omRelief.rb * 2. - 1.) * omResponse.x * omFade;
-  float omWear = (omRelief.g-.5) * omFade;
-  float roughnessFactor = clamp(roughness + omWear*omResponse.y,.11,.99);
-  diffuseColor.rgb *= 1. - .27*omWear - .16*dot(omSlope,omSlope);
+  float roughnessFactor = clamp(roughness,.11,.99);
+  vec2 omSlope = vec2(0.);
+  // No texture fetch if the relief is already fully faded. Compute gradients
+  // before the branch, so distant or grazing triangles do not shimmer.
+  if (omFade > 0.) {
+    vec2 omCoord = omTile.xy + omTile.zw * ((1. + 62. * fract(omUv)) / 64.);
+    vec2 omStep = omTile.zw * (62./64.);
+    vec3 omRelief = textureGrad(normalMap,omCoord,omDx*omStep,omDy*omStep).rgb;
+    omSlope = (omRelief.rb * 2. - 1.) * omResponse.x * omFade;
+    float omWear = (omRelief.g-.5) * omFade;
+    roughnessFactor = clamp(roughness + omWear*omResponse.y,.11,.99);
+    diffuseColor.rgb *= 1. - .27*omWear - .16*dot(omSlope,omSlope);
+  }
 `;
 
 // Install only on explicitly tagged environment materials. The player, moving
 // vehicles, holograms, screens, alpha-tested spreads and hand-authored maps stay intact.
-export function installWorkshopAtlas(root:Object3D, atlas:Texture) {
+export type ReliefBinding = (() => void) & { replace: (atlas: Texture) => void };
+
+export function installWorkshopAtlas(root:Object3D, atlas:Texture): ReliefBinding {
   const restore = new Map<MeshStandardMaterial,()=>void>();
   root.traverse(node=>{
     const mesh=node as Mesh;
@@ -79,7 +86,7 @@ export function installWorkshopAtlas(root:Object3D, atlas:Texture) {
     const prior=cache.call(m);
     m.normalMap=atlas;
     m.roughnessMap=atlas;
-    m.customProgramCacheKey=()=>prior+"|workshop-relief-v1";
+    m.customProgramCacheKey=()=>prior+"|workshop-relief-v2";
     m.onBeforeCompile=function(shader,renderer) {
       compile.call(this,shader,renderer);
       // A budget Lambert clone can briefly inherit the hook during a preset change.
@@ -96,7 +103,7 @@ export function installWorkshopAtlas(root:Object3D, atlas:Texture) {
       `);
       shader.fragmentShader="uniform vec4 omTile, omResponse;\n"+shader.fragmentShader
         .replace("#include <roughnessmap_fragment>",sampling)
-        .replace("#include <normal_fragment_maps>","normal = normalize(tbn * normalize(vec3(omSlope,1.)));");
+        .replace("#include <normal_fragment_maps>","if (omFade > 0.) normal = normalize(tbn * normalize(vec3(omSlope,1.)));");
     };
     m.needsUpdate=true;
     restore.set(m,()=>{
@@ -105,5 +112,17 @@ export function installWorkshopAtlas(root:Object3D, atlas:Texture) {
       m.needsUpdate=true;
     });
   });
-  return () => { for (const undo of restore.values()) undo(); restore.clear(); };
+  return Object.assign(
+    () => { for (const undo of restore.values()) undo(); restore.clear(); },
+    {
+      // Same texture class/UV channel: switching size is a uniform change,
+      // not a shader rebuild or loss of relief while the new file loads.
+      replace(next: Texture) {
+        for (const m of restore.keys()) {
+          m.normalMap = next;
+          m.roughnessMap = next;
+        }
+      },
+    },
+  );
 }

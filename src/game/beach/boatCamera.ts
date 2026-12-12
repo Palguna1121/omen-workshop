@@ -32,7 +32,10 @@ export function boatOrbit(boat: Skiff, heading: number, view: Pick<BeachWalk,"ya
   }
 
   const x = px+s*radius, z = pz+c*radius;
-  const wanted = .312-.048*zoom + boatTilt(view.tilt) + .035*boat.cover;
+  // Give the sky and approaching swells room to breathe while rowing.
+  // Preserve the established rod/bobber framing throughout the fishing HUD.
+  const cruising=.208+.057*portrait+.023*boat.cover;
+  const wanted=MathUtils.lerp(cruising,.264+.035*boat.cover,zoom)+boatTilt(view.tilt);
   let rise = radius*Math.tan(wanted);
   // Keep both the eye and its sightline clear of swells. These are the same
   // inexpensive analytic samples that drive the hull, not a scene raycast.

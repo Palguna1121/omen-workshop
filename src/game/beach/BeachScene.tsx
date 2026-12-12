@@ -30,7 +30,8 @@ import { Oars } from "./Oars";
 import { boatOrbit } from "./boatCamera";
 import { ShoreLife } from "./ShoreLife";
 import { PierLights } from "./PierLights";
-import { beachSurfaceFragment, beachSurfaceVertex, surfaceKinds } from "./surfaces";
+import { beachSurfaceFragment, beachSurfaceVertex, kioskFragment, kioskVertex, surfaceKinds } from "./surfaces";
+import { RanuPose } from "./ranuPose";
 
 const Angler = lazy(() => import("./fishing/Angler").then(mod => ({ default: mod.Angler })));
 
@@ -164,9 +165,10 @@ function CoastLights({ weather }: { weather: WeatherMode }) {
 }
 
 function Landscape({ walk, fishing, inspection, reduced, low, weather, wind }: {
-  walk: BeachWalk; fishing: boolean; inspection: boolean; reduced: boolean; low: boolean; weather: WeatherMode; wind: number;
+  walk: BeachWalk; fishing: boolean; inspection: StageProps["inspection"]; reduced: boolean; low: boolean; weather: WeatherMode; wind: number;
 }) {
   const shop = useRef<Mesh>(null);
+  const [ranu] = useState(() => new RanuPose());
   const boat = useRef<Mesh>(null);
   const tide = useRef(0);
   const localWind = useRef(wind);
@@ -174,9 +176,10 @@ function Landscape({ walk, fishing, inspection, reduced, low, weather, wind }: {
   const parts = useMemo(() => buildLandscape(low), [low]);
   const surfaces = useRef<Group>(null);
   const uniforms = useMemo(() => Object.fromEntries(Object.keys(parts).map((name) => [name, {
+    ...(name === "shop" && { ranuJoints: { value: ranu.joints } }),
     kind: { value: surfaceKinds[name] }, detail: { value: low ? 0 : 1 }, overcast: { value: 0 },
     time: { value: 0 }, windStrength: { value: .45 },
-  }])), [parts, low]);
+  }])), [parts, low, ranu]);
   useFrame(({ camera }, delta) => {
     const step = Math.min(delta,.09);
     opacity.current = MathUtils.damp(opacity.current, weatherAmount(weather), 1.6, step);
@@ -204,6 +207,7 @@ function Landscape({ walk, fishing, inspection, reduced, low, weather, wind }: {
       boat.current.rotation.set(-Math.atan2(starboard-port, 1.34),heading,Math.atan2(bow-stern,2.84),"YXZ");
     }
     if (!shop.current) return;
+    ranu.step(step, walk, inspection, camera.position, reduced, shop.current.visible);
     if (inspection) { shop.current.visible=true; return; }
     // The near-side cove pan starts behind the canopy. Hide only that
     // landmark in this fishing view, even on the very first camera frame.
@@ -226,7 +230,8 @@ function Landscape({ walk, fishing, inspection, reduced, low, weather, wind }: {
       visible={!fishing || name !== "coast"} geometry={geometry}
       position={name === "boat" ? [BAY_BOAT_X, 0, BAY_BOAT_Z] : undefined}>
       <shaderMaterial side={DoubleSide} vertexColors toneMapped={false} uniforms={uniforms[name]}
-        vertexShader={beachSurfaceVertex} fragmentShader={beachSurfaceFragment} />
+        vertexShader={name === "shop" ? kioskVertex : beachSurfaceVertex}
+        fragmentShader={name === "shop" ? kioskFragment : beachSurfaceFragment} />
     </mesh>)}</group>;
 }
 
@@ -448,8 +453,9 @@ function CameraAndWalk({ walk, boat, aboard, onBoatUpdate, onChange, onArrive, r
       const close = inspection === "merchant";
       const narrow = offset.portrait > .45;
       if (close) {
-        camera.position.set(-3.92, 1.68, narrow ? 1.88 : 1.62);
-        camera.lookAt(-4.35, 1.53, .22);
+        // Leave room for the whole greeting and reel, also on a tall phone.
+        camera.position.set(narrow ? -4.08 : -3.92, 1.68, narrow ? 2.18 : 1.92);
+        camera.lookAt(narrow ? -4.39 : -4.35, 1.46, .24);
       } else {
         camera.position.set(narrow ? -4.05 : -2.85, narrow ? 2.7 : 2.15, narrow ? 6.8 : 5.05);
         camera.lookAt(-4.35, 1.69, .11);
@@ -606,7 +612,7 @@ export const BeachScene = memo(function BeachScene(props: StageProps) {
     <Tide reduced={reduced} boat={props.boat} particles={profile.effects} low={low} weather={weather}
       windStrength={tuning.wind} waveDetail={profile.quality} onThunder={props.onThunder} />
     {profile.effects && <PierLights />}
-    <Landscape walk={props.walk} fishing={Boolean(props.live && !props.aboard)} inspection={Boolean(props.inspection)} reduced={reduced} low={low} weather={weather} wind={tuning.wind} />
+    <Landscape walk={props.walk} fishing={Boolean(props.live && !props.aboard)} inspection={props.inspection} reduced={reduced} low={low} weather={weather} wind={tuning.wind} />
     <BoatMeshes boat={props.boat} low={low} />
     <ShoreLife walk={props.walk} reduced={reduced} low={low} onBoat={props.aboard} windStrength={tuning.wind} weather={weather} />
     {!props.aboard && !props.paused && !props.locked && !props.live && !props.inspection && <Destinations walk={props.walk} onPick={props.onPick} />}

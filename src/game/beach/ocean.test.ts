@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { defaultWind, harbourSwell, surfaceHeight, windAmount, windMap } from "./ocean";
+import { foamAtlas, spindriftGeometry } from "./spindrift";
 import { spots } from "./spots";
 
 test("sheltered float lanes stay at the gameplay waterline for every spot", () => {
@@ -77,5 +78,47 @@ test("ocean past the original bay has moving, navigable waves and no seam", () =
     assert.ok(Math.max(...samples)-Math.min(...samples) > .3);
     assert.ok(samples.every(h=>Math.abs(h)< 2.65));
     for(let t=0;t<4;t+=.31) assert.ok(Math.abs(surfaceHeight(x,z-.001,t,1,1) - surfaceHeight(x,z+.001,t,1,1))<.009);
+  }
+});
+
+test("a single small deterministic foam field is shared across the sea, sky and spray", () => {
+  for (const high of [false,true]) {
+    const atlas=foamAtlas(high), repeat=foamAtlas(high);
+    try {
+      const { width,height,data }=atlas.image;
+      assert.equal(width,high ? 256 : 128);
+      assert.equal(height,width);
+      assert.ok(data && data.length===width*height*4);
+      assert.deepEqual(data,repeat.image.data);
+      assert.equal(atlas.generateMipmaps,true);
+      for(let channel=0;channel<4;channel++){
+        const values=new Set<number>();
+        for(let i=channel;i<data.length;i+=4) values.add(data[i]);
+        assert.ok(values.size>120,`flat foam channel: ${channel}`);
+      }
+    } finally {atlas.dispose();repeat.dispose();}
+  }
+});
+
+test("crest mist and bow spray fit a single indexed batch on both detail tiers", () => {
+  for (const high of [false,true]) {
+    const spray=spindriftGeometry(high);
+    try {
+      const p=spray.getAttribute("position");
+      assert.equal(p.count,spray.getAttribute("uv").count);
+      assert.equal(p.count%4,0);
+      assert.ok(spray.index);
+      assert.equal(spray.index.count,p.count/4*6);
+      assert.ok(spray.index.count/3 <= (high ? 1230 : 540));
+      let hull=0;
+      for(let i=0;i<p.count;i+=4) {
+        const seed=p.getZ(i);
+        assert.ok(seed!==0 && Number.isFinite(seed));
+        for(let n=i+1;n<i+4;n++) assert.equal(p.getZ(n),seed);
+        if(seed<0) {assert.equal(Math.abs(p.getX(i)),1); hull++;}
+        else assert.ok(p.getX(i)>0 && p.getX(i)<1 && p.getY(i)>0 && p.getY(i)<1);
+      }
+      assert.equal(hull,high ? 84 : 44);
+    } finally {spray.dispose();}
   }
 });

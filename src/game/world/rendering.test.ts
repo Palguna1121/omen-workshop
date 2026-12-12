@@ -11,7 +11,8 @@ import { GARAGE } from "./layout";
 import { buildStaticBatches } from "./StaticBatch";
 import { applyMaterialBudget } from "./budgetMaterials";
 import { renderDpr, renderProfile, softwareRenderer } from "./renderProfile";
-import { PixelBudget } from "./frameBudget";
+import { limitCatchUp, PixelBudget } from "./frameBudget";
+import { packWorkshopDraws } from "./drawPackets";
 import { cullStaticInstances } from "./Kit";
 import { installWorkshopAtlas } from "./workshopMaterials";
 
@@ -250,6 +251,84 @@ test("jika browser dibatasi 15 Hz dan DPR tidak menolong, gambar dipulihkan", ()
   assert.ok(Math.min(...values) < 1);
   assert.ok(values.slice(80).every(v => v === 1));
   assert.equal(budget.sample(2), 1); // Jeda panjang bukan satu frame lambat.
+});
+
+test("seusai shader tersendat, fisika mengejar maksimal 8 langkah, tanpa mengubah 15–144 Hz", () => {
+  for (const hz of [15, 30, 60, 90, 144]) assert.equal(limitCatchUp(600, 600 + 1000 / hz), 600);
+  assert.equal(4500 - limitCatchUp(600, 4500), 125);
+});
+
+test("paket warna dan kedalaman menghormati visibilitas, transform bergerak, dan pergantian material", () => {
+  const root = new Group(), parent = new Group();
+  root.add(parent);
+  const a = prop(0, 0, -2), b = prop(1, 0, -2), hidden = prop(0, 0, 3);
+  const count = a.geometry.index!.count;
+  const native = a.intersectsFrustum;
+  (a.material as MeshBasicMaterial).color.setRGB(4, 2, 1);
+  (b.material as MeshBasicMaterial).color.setRGB(1, 3, 2);
+  a.castShadow = b.castShadow = hidden.castShadow = true;
+  root.add(a, hidden); parent.add(b);
+  const cleanup = packWorkshopDraws(root);
+  const { frustum } = lookFrom([0,0,0], [0,0,-1]);
+  const sun = new OrthographicCamera(-10, 10, 10, -10, .1, 40);
+  sun.position.z = 10;
+  sun.updateMatrixWorld();
+  const shadow = new Frustum().setFromProjectionMatrix(
+    new Matrix4().multiplyMatrices(sun.projectionMatrix, sun.matrixWorldInverse));
+  const packets = root.children.filter(o => o.name.startsWith("Omen ·")) as Mesh[];
+  assert.equal(packets.length, 2);
+  const eye = packets.find(m => !m.castShadow)!;
+  const depth = packets.find(m => m.castShadow)!;
+  assert.ok(eye.intersectsFrustum(frustum));
+  assert.equal(eye.geometry.drawRange.count, count * 2);
+  assert.equal(eye.geometry.attributes.color.getY(0), 3);
+  assert.ok(!a.intersectsFrustum(frustum));
+  assert.ok(depth.intersectsFrustum(shadow));
+  assert.equal(depth.geometry.drawRange.count, count * 3);
+  assert.ok(!eye.intersectsFrustum(shadow) && !depth.intersectsFrustum(frustum));
+  parent.position.x = -0.7;
+  root.updateMatrixWorld();
+  assert.ok(eye.intersectsFrustum(frustum));
+  assert.ok(Math.abs(eye.geometry.attributes.position.getX(0) - b.geometry.attributes.position.getX(0) - .3) < .00001);
+  parent.visible = false;
+  assert.ok(eye.intersectsFrustum(frustum));
+  assert.equal(eye.geometry.drawRange.count, count);
+  a.material = new MeshBasicMaterial({color: "#ca5e11"});
+  assert.ok(a.intersectsFrustum(frustum));
+  assert.ok(!eye.intersectsFrustum(frustum));
+  cleanup();
+  assert.equal(a.intersectsFrustum, native);
+  assert.equal(root.children.length, 3);
+});
+
+test("paket tidak mengubah pintu, atlas UV atau tekstur proyeksi kit", () => {
+  const root = new Group(), scene = new Scene(), indoor = new Group(), outdoor = new Group();
+  const { camera, frustum } = lookFrom([0, 2, 13], [0, 2, 0]);
+  scene.add(root);
+  root.add(indoor, outdoor);
+  const paint = new MeshStandardMaterial({ map: new Texture() });
+  paint.userData.workshopFinish = "timber";
+  const model = () => new Mesh(new BoxGeometry(.12,.12,.12), paint);
+  const seen = model(), hidden = model(), local = model();
+  local.material = paint.clone();
+  local.material.userData.workshopProject = true;
+  seen.position.set(0, 2, 4.6);
+  hidden.position.set(5.6, 2, 4.6);
+  local.position.set(-1, 2, 4.6);
+  indoor.add(seen, hidden, local);
+  const view = new GarageView();
+  const detach = attachGarageView(scene, camera, indoor, outdoor, view);
+  const unpack = packWorkshopDraws(root);
+  view.update(camera);
+  const packed = root.children.find(o => o.name.startsWith("Omen ·")) as Mesh<BoxGeometry, MeshStandardMaterial>;
+  assert.ok(packed.intersectsFrustum(frustum));
+  assert.equal(packed.geometry.drawRange.count, seen.geometry.index!.count);
+  assert.equal(packed.material.map, paint.map);
+  assert.equal(packed.geometry.attributes.uv.getY(3), seen.geometry.attributes.uv.getY(3));
+  assert.ok(local.intersectsFrustum(frustum));
+  const atlas = new Texture(), undoAtlas = installWorkshopAtlas(root, atlas);
+  assert.equal(packed.material.normalMap, atlas);
+  undoAtlas(); unpack(); detach();
 });
 
 test("uji jangkauan lampu tetap aktif melewati pemasangan dan pelepasan tekstur detail", () => {

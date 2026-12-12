@@ -42,6 +42,10 @@ export const gullVertex = /* glsl */ `
     vec3 center = vec3(-.66 + 12.6*sin(track),
       3.48 + .47*index + .51*sin(track*2.+index*.37) + gust*.23,
       -24.5 + 5.1*cos(track) - index*.38);
+    // Bank up before crossing the rowing camera. Move the bird as a whole
+    // instead of clipping an individual wing against the near plane.
+    float avoid=1.-smoothstep(4.,11.,distance(center.xz,cameraPosition.xz));
+    center.y+=avoid*max(0.,cameraPosition.y+4.55-center.y);
     vec3 p = position*(.80+.07*mod(index,3.));
     float wing = abs(p.x);
     float power = smoothstep(-.31,.48,sin(time*1.37-index*1.11));

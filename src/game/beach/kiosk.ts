@@ -1,6 +1,7 @@
 import { buildDisplayRod, type RodId } from "./fishing/displayRod";
-import { addRanu } from "./pakRanu";
-import { ShopMesh, type P } from "./shopMesh";
+import { addRanu, KioskMesh } from "./pakRanu";
+import { joint } from "./ranuPose";
+import type { ShopMesh, P } from "./shopMesh";
 
 const sides = [-1, 1];
 const raw = "#ae734d", salt = "#d2a376", dark = "#4c3532", deep = "#292432";
@@ -86,7 +87,7 @@ function pendant(m: ShopMesh, x: number) {
   }
 }
 
-function counter(m: ShopMesh) {
+function counter(m: KioskMesh) {
   m.box(dark,[0,.475,.562],[3.52,.894,.167]);
   for (let i=0; i<17; i++) {
     const x = (i-8)*.204;
@@ -123,7 +124,10 @@ function counter(m: ShopMesh) {
   m.box("#b77a48",[-.917,1.061,.748],[.872,.113,.034]);
   for (let i=0; i<3; i++) jar(m,.58+i*.302,1,.545, .119,[.31,.41,.359][i],i);
   // A tin of hooks, cork float and hand spool within the merchant's reach.
+  m.begin(joint.reel);
   reel(m,.017,1,.489,.083,teal);
+  m.box(brass,[.065,1.125,.489],[.048,.004,.009]);
+  m.begin(joint.fixed);
   bobber(m,-.081,1,.44,.03,0);
 }
 
@@ -215,7 +219,7 @@ function stockroom(m: ShopMesh) {
 }
 
 export function buildKiosk(center: number) {
-  const m = new ShopMesh();
+  const m = new KioskMesh();
   stall(m);
   stockroom(m);
   counter(m);

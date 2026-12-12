@@ -19,7 +19,7 @@ import { useBeachPointer } from "./useBeachPointer";
 import { playShore, playOars, playWeather, thunderCue } from "./shoreAudio";
 import { WeatherControl } from "./WeatherControl";
 import { beachProfile, readBeachSettings, saveBeachSettings, sanitizeBeachSettings, type BeachTuning } from "./beachSettings";
-import { readWeather, saveWeather, type WeatherMode } from "./weather";
+import { readWeather, saveWeather, weatherFocusSelector, type WeatherMode } from "./weather";
 import styles from "./Beach.module.css";
 
 const Fishing = lazy(() => import("./fishing/Fishing"));
@@ -167,7 +167,7 @@ export default function Beach({ onExit, audioEnabled = false }: { onExit: () => 
     (button || root.current)?.focus({ preventScroll: true });
     function keydown(event: KeyboardEvent) {
       if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing ||
-        (event.code !== "Escape" && event.target instanceof Element && event.target.closest("[data-weather-control]"))) return;
+        (event.code !== "Escape" && event.target instanceof Element && event.target.closest(weatherFocusSelector))) return;
       const { code } = event;
       if (code === "Escape") {
         if (!event.repeat && !event.defaultPrevented && !escapeGuard()) { event.preventDefault(); pauseBeach(); }

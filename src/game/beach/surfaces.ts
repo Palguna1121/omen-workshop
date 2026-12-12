@@ -1,4 +1,5 @@
 import { coastGLSL } from "./coastline";
+import { joint } from "./ranuPose";
 
 // One material per existing landscape batch, without shadow maps or image downloads.
 export const surfaceKinds: Record<string, number> = {
@@ -35,6 +36,37 @@ export const beachSurfaceVertex = /* glsl */ `
   }
 `;
 
+// Only this program has skinning: shoreline, boat and sand do not pay for it.
+// The stall and Pak Ranu remain in the same draw, with no per-frame uploads
+// of vertices. A joint index of zero means ordinary unanimated shop geometry.
+export const kioskVertex = /* glsl */ `
+  attribute vec2 ranuSkin;
+  uniform mat4 ranuJoints[${Object.keys(joint).length}];
+  varying vec3 worldPos, objectPos, tint, facet;
+  varying float merchant;
+  void main() {
+    vec3 p = position;
+    vec3 n = normal;
+    merchant = 0.;
+    if (ranuSkin.x > .5) {
+      mat4 rig = ranuJoints[int(ranuSkin.x)];
+      if (ranuSkin.y < 254.5) {
+        float k = ranuSkin.y / 255.;
+        rig = (1.-k) * ranuJoints[${joint.chest}] + k * rig;
+      }
+      p = (rig * vec4(position, 1.)).xyz;
+      n = normalize(mat3(rig) * normal);
+      merchant = 1.;
+    }
+    objectPos = position;
+    worldPos = (modelMatrix * vec4(p, 1.)).xyz;
+    facet = normalize(mat3(modelMatrix) * n);
+    // Subtle light on the turning face complements its baked dusk shading.
+    tint = color * (1. + .13 * dot(n - normal, vec3(-.52, .72, .45)));
+    gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.);
+  }
+`;
+
 export const beachSurfaceFragment = /* glsl */ `
   uniform float kind;
   uniform float detail;
@@ -42,6 +74,9 @@ export const beachSurfaceFragment = /* glsl */ `
   uniform float time;
   uniform float windStrength;
   ${coastGLSL}
+  #ifdef RANU_KIOSK
+    varying float merchant;
+  #endif
   varying vec3 worldPos;
   varying vec3 objectPos;
   varying vec3 tint;
@@ -94,11 +129,12 @@ export const beachSurfaceFragment = /* glsl */ `
       float cloth = .83+.20*mottled + weave*.041;
       float through = abs(dot(N,normalize(vec3(.19,.28,-.94))));
       rgb = rgb * cloth + (.045 + .077*through)*vec3(.63,.41,.25)*(1.-.60*overcast);
-    } else if (kind > 3.5 && abs(worldPos.x + 4.35) < .66
-      && worldPos.y > 1.04 && worldPos.y < 2.30 && worldPos.z > -.42 && worldPos.z < .58) {
+    #ifdef RANU_KIOSK
+    } else if (merchant > .5) {
       // Do not print the kiosk's wood grain across Pak Ranu's face or clothes.
       rgb *= .975 + near * .065 * mottled;
       rgb += near * vec3(.013,.009,.006) * max(dot(N,normalize(vec3(.4,.72,.57))),0.);
+    #endif
     } else if (kind > 2.5 && kind < 5.5) {
       // Elongated bands and dark cuts stay attached to the wood while the boat rocks.
       vec2 plank = vec2(p.x * 2.45, (p.y + .06 * p.x) * 29.);
@@ -142,3 +178,5 @@ export const beachSurfaceFragment = /* glsl */ `
     #include <colorspace_fragment>
   }
 `;
+
+export const kioskFragment = "#define RANU_KIOSK 1\n" + beachSurfaceFragment;

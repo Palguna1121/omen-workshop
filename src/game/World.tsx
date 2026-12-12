@@ -4,6 +4,7 @@ import type { Group } from "three";
 import { InteractionMarkerPosition } from "./interaction/Interactable";
 import { Atmosphere } from "./world/Atmosphere";
 import { applyMaterialBudget } from "./world/budgetMaterials";
+import { packWorkshopDraws } from "./world/drawPackets";
 import { useRenderProfile } from "./world/renderProfile";
 import { Garage } from "./world/Garage";
 import { attachGarageView, GarageView, OutdoorView } from "./world/garageView";
@@ -32,7 +33,9 @@ export function World() {
     if (!props.current || !indoor.current || !outdoor.current) return;
     const detach = attachGarageView(scene, camera, indoor.current, outdoor.current, view);
     const restore = applyMaterialBudget(props.current, profile);
+    const unpack = packWorkshopDraws(props.current);
     return () => {
+      unpack();
       detach();
       restore?.();
     };

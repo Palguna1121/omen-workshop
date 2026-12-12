@@ -1,5 +1,7 @@
 "use client";
 
+import { weatherFocusSelector } from "../weather";
+
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useGameStore } from "@/store/gameStore";
 import { Icon } from "@/ui/Icon";
@@ -241,7 +243,7 @@ export default function Fishing({ initialView, onClose, live, spot, onTravel, on
       onCancel={e => { e.preventDefault(); closeOrPause(); }}
       onKeyDown={e => {
         if (e.altKey || e.ctrlKey || e.metaKey ||
-          (e.code !== "Escape" && e.target instanceof Element && e.target.closest("[data-weather-control]"))) return;
+          (e.code !== "Escape" && e.target instanceof Element && e.target.closest(weatherFocusSelector))) return;
         if (e.code === "Escape") { e.preventDefault(); if (!e.repeat) closeOrPause(); return; }
         if (e.code === "KeyP" && active) {
           e.preventDefault();

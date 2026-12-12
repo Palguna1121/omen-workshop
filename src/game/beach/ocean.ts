@@ -104,7 +104,7 @@ export function windMap(low: boolean) {
   return texture;
 }
 
-const air = /* glsl */ `
+export const seaAir = /* glsl */ `
   uniform float time;
   uniform sampler2D wind;
   uniform float flowTime;
@@ -113,11 +113,18 @@ const air = /* glsl */ `
   uniform float flash;
   const vec3 sun = vec3(.101,.083,-.9914);
   const vec3 gold = vec3(1.,.54,.24);
+  // A cold break in the cloud shelf, offset from the low evening sun.
+  const vec3 opening = vec3(.253,.147,-.9563);
+  #ifndef LIGHT_COAST
+    uniform sampler2D foamAtlas;
+  #endif
   const mat2 twist = mat2(.828,.561,-.561,.828);
   vec3 mist(vec3 dir) {
     float front = max(dot(dir, sun), .0);
     vec3 warm = mix(vec3(.332,.21,.238), vec3(1.,.54,.26), pow(front, 6.));
-    vec3 grey = mix(vec3(.307,.414,.51),vec3(.129,.198,.29),smoothstep(.61,1.,overcast));
+    float gap = max(.0,dot(dir,opening));
+    vec3 grey = mix(vec3(.182,.248,.33),vec3(.045,.079,.138),smoothstep(.61,1.,overcast));
+    grey += vec3(.080,.126,.171) * pow(gap,10.);
     grey += vec3(.27,.35,.48)*flash;
     return mix(warm,grey,smoothstep(.0,.68,overcast));
   }
@@ -134,7 +141,7 @@ export const skyVertex = /* glsl */ `
 
 export const skyFragment = /* glsl */ `
   varying vec3 dir;
-  ${air}
+  ${seaAir}
   float kink(float t) {
     vec2 p = fract((floor(t)+vec2(0.,1.))*.1031);
     p *= p + 33.33;
@@ -168,56 +175,102 @@ export const skyFragment = /* glsl */ `
     sky += vec3(.31,.103,.047) * exp(-7.5*h) * (.38 + warmth);
     sky += gold * (.49 * exp(-6.*r) + .86 * exp(-24.*r));
 
-    vec3 diffuse = mix(horizon,vec3(.048,.103,.177),smoothstep(.02,.28,h));
-    diffuse *= 1.-.33*storm;
-    diffuse += vec3(.32,.47,.66) * exp(-4.*r);
-    sky = mix(sky, diffuse, rain);
-    // A deck of low clouds. Two differently advected layers break up the
-    // silhouette; a second sample toward the sun approximates rim lighting.
-    vec2 uv = d.xz * (.193 / (.185+h));
-    vec4 bank = texture2D(wind, uv*.55 + flowTime*vec2(.0032,.0007));
-    vec2 q = twist*uv + (bank.ra-.5)*.067 + flowTime*vec2(.004,-.0014);
-    vec4 shape = texture2D(wind, q);
-    float mass = .57*bank.r + .34*shape.r + .31*shape.a;
+    // A lower cloud shelf in the rain. The clearing and its shafts use
+    // a world direction, so they remain fixed as the player turns the camera.
+    vec3 ray=normalize(mix(sun,opening,rain));
+    float gap=distance(d,ray);
+    float toward=exp(-3.12*gap);
+    vec3 diffuse=mix(horizon,vec3(.025,.063,.119),smoothstep(.01,.19,h));
+    diffuse*=1.-.48*storm;
+    diffuse+=vec3(.22,.38,.63)*toward + vec3(.43,.57,.76)*exp(-15.*gap);
+    sky=mix(sky,diffuse,rain);
+    vec2 uv=d.xz*(.23/(.164+h));
+    vec4 bank=texture2D(wind,uv*.55+flowTime*vec2(.0032,.0007));
+    vec2 q=twist*uv+(bank.ra-.5)*.11+flowTime*vec2(.004,-.0014);
+    vec4 shape=texture2D(wind,q);
+    float mass=.55*bank.r+.29*shape.r+.27*shape.a;
+    float billow=.5;
     #ifndef LIGHT_COAST
-      mass += .13 * (texture2D(wind, twist*q*3.17 + vec2(flowTime*.002, .0)).a-.5);
+      vec2 eddies=twist*q*2.87+vec2(flowTime*.0016,.0);
+      vec4 scud=texture2D(wind,eddies);
+      vec2 knots=uv*.38+(bank.ar-.5)*.071+(scud.ra-.5)*.016;
+      billow=texture2D(foamAtlas,knots+flowTime*vec2(.0021,.0005)).a;
+      mass+=.16*(scud.a-.5)+.15*(billow-.64);
+      #ifdef FINE_SURF
+        // Smaller edge rolls are carried by the same cloud, not by UV scroll
+        // in screen coordinates. Two scales keep the rim from reading as noise.
+        vec4 tips=texture2D(wind,twist*eddies*2.33+shape.ra*.17);
+        float curls=texture2D(foamAtlas,twist*knots*3.42+flowTime*.004).a;
+        mass+=.073*(tips.a-.5)+.066*(curls-.62);
+      #endif
     #endif
-    float height = smoothstep(.01,.24,h);
-    float density = mass + .39*height - .36*exp(-13.*r) + .155*rain+.077*storm;
-    float coverage = smoothstep(.55,.725,density) * smoothstep(.005,.064,h);
-    float light = texture2D(wind, q-vec2(.019,.034)).r;
-    float normal = max(0.,shape.r-light+.16*shape.b);
-    float rim = (1.-smoothstep(.60,.805,density)) * (.53+normal);
-    vec3 shade = mix(vec3(.045,.07,.129), vec3(.008,.017,.043), smoothstep(.67,1.13,density));
-    shade *= .58 + .86*shape.a;
-    shade += vec3(.258,.084,.065) * warmth * (1.-.65*height);
-    shade += mix(vec3(.235,.30,.41), gold, min(1.,warmth*1.72))
-      * (rim+.22*normal) * (.34+1.75*warmth);
-    vec3 rainShade = mix(vec3(.094,.145,.208),vec3(.014,.033,.067),smoothstep(.57,1.18,density));
-    rainShade *= (.39 + shape.a + .26*normal)*(1.-.56*storm);
-    rainShade += vec3(.53,.72,.93)*(.25+.78*warmth)*(rim+.15*normal);
-    shade = mix(shade,rainShade,rain);
-    sky = mix(sky,shade,coverage);
-    float sunDisc = 1. - smoothstep(.034,.0365,r);
-    sky = mix(sky,vec3(1.24,1.04,.696),sunDisc*(1.-.93*coverage)*(1.-rain));
-    sky += vec3(1.,.53,.18)*exp(-17.*r)*(.32+.27*rim)*(1.-rain);
-    #ifndef LIGHT_COAST
-      // A narrow shaft of light where the sun breaks through. Angular UVs
-      // lock the shafts to the sun rather than to an edge of the viewport.
-      vec2 axis = normalize(d.xy-sun.xy+vec2(1.e-6))*.245;
-      vec4 beam = texture2D(wind,axis-vec2(.003*flowTime,.0));
-      float shaft = max(0., .76*beam.r+.38*beam.a-.39);
-      float aureole = smoothstep(.035,.106,r)*(1.-smoothstep(.12,.52,r));
-      sky += mix(gold,vec3(.51,.71,.949),rain) * shaft * aureole * (.54-.4*coverage);
-    #endif
-    sky = mix(horizon,sky,smoothstep(.0,.086,h));
+    float height=smoothstep(.018,.218,h);
+    float windowDepth=1.-smoothstep(.014,.219,gap*(1.+.38*abs(d.y-ray.y)));
+    float density=mass+.315*height+.112*rain+.092*storm-(.29+.253*rain)*windowDepth;
+    float coverage=smoothstep(.49,.675,density)*smoothstep(.004,.075,h);
+    float light=texture2D(wind,q-vec2(.027,.034)).r;
+    float normal=max(0.,shape.r-light+.15*shape.b+.12*(billow-.5));
+    float rim=(1.-smoothstep(.515,.815,density))*(.48+normal);
+    float glow=exp(-8.1*gap);
+    vec3 shade=mix(vec3(.063,.089,.144),vec3(.011,.021,.05),smoothstep(.54,1.02,density));
+    shade*=.55+.89*shape.a;
+    shade+=vec3(.235,.079,.056)*warmth*(1.-.61*height);
+    shade+=mix(vec3(.21,.295,.405),gold,min(1.,warmth*1.78))
+      *(rim+.22*normal)*(.32+1.83*warmth);
+    vec3 rainShade=mix(vec3(.079,.137,.206),vec3(.006,.018,.041),smoothstep(.48,.99,density));
+    rainShade*=(.44+shape.a+.17*normal)*(1.-.58*storm);
+    rainShade+=vec3(.41,.62,.91)*(.065+1.18*glow+.14*toward)*(rim+.37*normal);
+    rainShade+=vec3(.024,.051,.096)*toward*billow;
+    shade=mix(shade,rainShade,rain);
+    sky=mix(sky,shade,coverage);
+    float sunDisc=1.-smoothstep(.028,.0305,r);
+    sky=mix(sky,vec3(1.24,1.04,.696),sunDisc*(1.-.93*coverage)*(1.-rain));
+    sky+=vec3(1.,.53,.18)*exp(-17.*r)*(.32+.27*rim)*(1.-rain);
+    // Fan narrow beams down through the aperture, not across the whole sky.
+    // The falloff on both sides of the opening hides the angular singularity.
+    vec2 axis=d.xy-ray.xy;
+    float fan=axis.x/(.035+max(0.,-axis.y));
+    float beam=texture2D(wind,vec2(fan*.32+flowTime*.003,.46+axis.y*.33)).r;
+    float penumbra=exp(-1.85*abs(fan+.48));
+    float shafts=penumbra*(.35+smoothstep(.26,.74,beam))*(1.-smoothstep(-.066,.014,axis.y));
+    shafts*=smoothstep(.011,.063,gap)*(1.-smoothstep(.145,.336,gap))*max(0.,-d.z);
+    sky+=mix(gold,vec3(.37,.625,.98),rain)*shafts*(.26+.31*storm)*(1.-.78*coverage);
+    sky=mix(horizon,sky,smoothstep(.0,.07,h));
     if(flash>.001){
       float bolt = stormBolt(d);
-      vec3 edge = vec3(.41,.60,.97)*(.52+rim+normal*.5)*(.17+warmth);
+      vec3 edge = vec3(.41,.60,.97)*(.52+rim+normal*.5)*(.17+toward);
       sky += flash*(edge*smoothstep(.0,.084,h) + vec3(.69,.84,1.)*bolt*1.79);
     }
     gl_FragColor = vec4(sky,1.);
     #include <colorspace_fragment>
+  }
+`;
+
+export const seaShape = /* glsl */ `
+  // Shared field for water and airborne spray. Wave origins agree with
+  // surfaceHeight; no change to the hull, float or landing simulation.
+  float swellAt(vec2 p, float clockSec, out vec4 shape) {
+    vec4 kx = ${column(0)}, kz = ${column(1)};
+    vec4 phase = p.x*kx + p.y*kz - clockSec*${column(2)};
+    vec4 s = sin(phase);
+    vec4 a = ${column(3)};
+    vec4 gradient = a * cos(phase) * (1. + .54*s);
+    float height = dot(a, s + .27*(s*s-.5));
+    float openSea = smoothstep(${calm},${open},-p.y)*(1.-smoothstep(${horizonFade[0]}.0,${horizonFade[1]}.0,-p.y));
+    float gain = 1.+(windStrength-${defaultWind})*(2.-.5*windStrength);
+    float gust = gain*(1.+.27*overcast*smoothstep(18.,24.,-p.y));
+    float harbour = 1.-${channelDepth}*(1.-smoothstep(11.8,16.9,abs(p.x)))
+      *smoothstep(17.,22.5,-p.y)*(1.-smoothstep(40.5,48.,-p.y));
+    float depth = smoothstep(37.,51.,-p.y);
+    float a1 = .195*p.x+.43*p.y-1.16*clockSec;
+    float a2 = -.27*p.x+.54*p.y-1.53*clockSec;
+    float roller = .7*sin(a1)+.26*sin(a2);
+    vec2 rollSlope=.7*cos(a1)*vec2(.195,.43)+.26*cos(a2)*vec2(-.27,.54);
+    float rideHeight = mix(height*harbour,.29*height+.42*roller,depth);
+    vec2 slope = mix(vec2(dot(gradient,kx),dot(gradient,kz))*harbour,
+      vec2(dot(gradient,kx),dot(gradient,kz))*.29+.42*rollSlope,depth);
+    shape = vec4(slope*gust, rideHeight*gain, openSea);
+    return rideHeight * openSea * gust;
   }
 `;
 
@@ -227,34 +280,24 @@ export const waterVertex = /* glsl */ `
   uniform float overcast;
   varying vec3 world;
   varying vec4 wave;
+  ${seaShape}
   ${coastGLSL}
   void main(){
     world = (modelMatrix * vec4(position, 1.)).xyz;
-    // Keep the grid dense around play and the outer reefs, then smoothly
-    // stretch the last few rows into the haze. Still just one indexed plane.
-    vec2 edge = max(abs(world.xz)-vec2(96.),vec2(0.))/54.;
-    world.x *= .32 + .68*edge.x*edge.x;
-    world.z *= .15 + .32*smoothstep(28.,130.,abs(world.z)) + .53*edge.y*edge.y;
-    vec4 kx = ${column(0)}, kz = ${column(1)};
-    vec4 phase = world.x*kx + world.z*kz - time*${column(2)};
-    vec4 s = sin(phase);
-    vec4 a = ${column(3)};
-    vec4 gradient = a * cos(phase) * (1. + .54*s);
-    float height = dot(a, s + .27*(s*s-.5));
-    float openSea = smoothstep(${calm},${open},-world.z)*(1.-smoothstep(${horizonFade[0]}.0,${horizonFade[1]}.0,-world.z));
-    float gain = 1.+(windStrength-${defaultWind})*(2.-.5*windStrength);
-    float gust = gain*(1.+.27*overcast*smoothstep(18.,24.,-world.z));
-    float harbour = 1.-${channelDepth}*(1.-smoothstep(11.8,16.9,abs(world.x)))
-      *smoothstep(17.,22.5,-world.z)*(1.-smoothstep(40.5,48.,-world.z));
-    float depth = smoothstep(37.,51.,-world.z);
-    float a1 = .195*world.x+.43*world.z-1.16*time;
-    float a2 = -.27*world.x+.54*world.z-1.53*time;
-    float roller = .7*sin(a1)+.26*sin(a2);
-    vec2 rollSlope=.7*cos(a1)*vec2(.195,.43)+.26*cos(a2)*vec2(-.27,.54);
-    float rideHeight = mix(height*harbour,.29*height+.42*roller,depth);
-    vec2 slope = mix(vec2(dot(gradient,kx),dot(gradient,kz))*harbour,
-      vec2(dot(gradient,kx),dot(gradient,kz))*.29+.42*rollSlope,depth);
-    world.y += rideHeight * openSea * gust;
+    // Allocate the same triangle budget around the observer, not the origin.
+    // At full detail the first 12 m are spaced by about 30 cm, even 70 m
+    // offshore. Wave and foam coordinates always remain anchored in metres.
+    vec2 q = world.xz / 150.;
+    vec2 power = q*q;
+    power *= power;
+    power *= power;
+    #ifdef LIGHT_COAST
+      const vec2 span = vec2(20.,20.);
+    #else
+      const vec2 span = vec2(24.,23.);
+    #endif
+    world.xz = cameraPosition.xz + q * (span + (161.-span)*power);
+    world.y += swellAt(world.xz,time,wave);
     float d = contact(world.xz);
     if(d > -5.3 && d < 1.2 && abs(world.x)<18.3 && world.z > -9.) {
       float reach = reachOf(windStrength, overcast);
@@ -268,7 +311,6 @@ export const waterVertex = /* glsl */ `
       // than only moving texture, gives an advancing and retreating waterline.
       world.y = min(-.018, world.y + mainCoast * (front*${sandSlope}*runupBand + reach*.48*roller*band));
     }
-    wave = vec4(slope*gust, rideHeight*gain, openSea);
     gl_Position = projectionMatrix * viewMatrix * vec4(world,1.);
   }
 `;
@@ -279,7 +321,7 @@ export const waterFragment = /* glsl */ `
   uniform vec4 skiff;
   uniform vec4 pulseLeft;
   uniform vec4 pulseRight;
-  ${air}
+  ${seaAir}
   ${coastGLSL}
 
   // Compact light lobes. Estimate only the nearest lamp on each row of
@@ -354,38 +396,70 @@ export const waterFragment = /* glsl */ `
       froth += (fleck.a-.5)*.21*detail;
     #endif
     float chopGain = 1.+windDelta*(1.51-.62*windStrength);
-    vec2 slope = wave.xy * (.1+.86*sea) + rough*chopGain*(.50+.55*sea+.14*overcast);
+    // Let detail soften in the distance rather than resolving into bright,
+    // isolated pixels. Keep the protected float lanes quiet at all presets.
+    float scaleChop=chopGain*(.39+.44*sea+.097*overcast)*(.66+.34*detail);
+    vec2 slope = wave.xy*(.043+.957*sea) + rough*scaleChop;
     vec3 coastNormal = cross(dFdx(world),dFdy(world));
     vec2 shoreSlope = -coastNormal.xz / max(abs(coastNormal.y),.0001) * sign(coastNormal.y);
     slope += clamp(shoreSlope,vec2(-.52),vec2(.52))*.73*(1.-smoothstep(3.,5.2,beach))*smoothstep(-7.,-5.3,p.y);
     vec3 n = normalize(vec3(-slope.x,1.,-slope.y));
     vec3 r = reflect(-v,n);
-    float light = max(0.,dot(n,sun));
-    float facing = max(0.,dot(n,v));
-    float fresnel = .038 + .89*pow(1.-facing,4.35);
-    float swell = smoothstep(-.36,.83,wave.z);
-    float scatter = swell*sea + .27*shallow;
-    float path = max(0.,dot(r,sun));
-    float flare = pow(path,22.);
+    vec3 key=normalize(mix(sun,opening,rain));
+    float light=max(0.,dot(n,key));
+    float facing=clamp(dot(n,v),0.,1.);
+    float fresnel=.027+.914*pow(1.-facing,4.75);
+    float crestHeight=wave.z/(1.+.65*max(.0,windDelta));
+    float swell=smoothstep(-.25,.64,crestHeight);
+    float scatter=sea*swell;
+    float path=max(0.,dot(r,key));
+    float flare=pow(path,26.);
+    float backlight=max(0.,-dot(v,key));
+    float up=max(.0,r.y);
+    vec3 radiance=mix(gold,vec3(.49,.72,1.),rain);
 
-    // Shallow jade, cooler troughs, and light transmitted through the crests.
-    vec3 water = mix(vec3(.003,.036,.062),vec3(.012,.198,.182),shallow);
-    water *= .70 + .53*broad.r + light*.62;
-    water += vec3(.016,.166,.173)*scatter*(.41+light+.62*flare);
-    vec3 sky = mix(vec3(.053,.11,.182), vec3(.289,.291,.331), exp(-6.*max(.0,r.y)));
-    sky *= .47 + .47*broad.r + .31*chop.r;
-    vec3 radiance = mix(gold,vec3(.39,.60,.86),rain);
-    sky *= 1. - .22*rain - .39*storm;
-    sky += radiance * (.50*flare + .57*pow(path,98.)) * (1.-.72*rain);
-    sky += vec3(.41,.59,.89)*flash*(.2+.72*flare);
-    water *= vec3(1.) - overcast*vec3(.12,.30,.19);
-    vec3 color = mix(water,sky,fresnel);
-    float sandBar = shallow*(1.-smoothstep(.05,.46,sea))*(.5+.5*broad.a);
-    color += sandBar*(1.-fresnel)*vec3(.098,.061,.033);
-    float specular = max(0.,dot(normalize(v+sun),n));
-    color += mix(vec3(1.,.79,.49),radiance,rain) * pow(specular,mix(550.,219.,rain)*(1.-.59*windDelta))
-      * (1.8+2.25*fresnel) * (1.-.85*rain+.37*flash);
-    color += vec3(.37,.52,.67) * smoothstep(.67,.98, r.y) * (.13+.26*sea);
+    // The lee faces of steep waves should remain dark and glassy. The
+    // shorter optical path across the crest transmits more blue-green light.
+    vec3 water=mix(vec3(.002,.025,.046),vec3(.008,.142,.143),shallow);
+    water*=(.63+.47*broad.r+.24*light)*(1.-.55*overcast);
+    float transmittance=pow(swell,2.58)*(.19+.65*backlight*backlight+.59*light);
+    water+=vec3(.009,.168,.179)*sea*transmittance*(1.+.24*flash);
+    water+=vec3(.005,.04,.042)*scatter*(.49+.4*chop.r);
+
+    // Approximate radiance from the same cloud opening as the visible sky.
+    // The broken reflection changes with view and normal, not screen UV.
+    float shelf=exp(-5.8*up);
+    vec3 sky=mix(vec3(.026,.083,.151),vec3(.246,.229,.238),shelf);
+    sky=mix(sky,mix(vec3(.009,.021,.052),vec3(.123,.195,.287),shelf),rain);
+    float reflectedCloud=.54+.53*broad.r+.22*chop.r;
+    #ifndef LIGHT_COAST
+      vec4 cloud=texture2D(wind,twist*r.xz*(.21/(.17+up))+flowTime*vec2(.004,-.0014));
+      reflectedCloud*=.72+.36*cloud.r+.19*cloud.a;
+    #endif
+    sky*=reflectedCloud*(1.-.22*storm);
+    sky+=radiance*(.39*flare+.79*pow(path,92.))*(1.-.35*rain);
+    sky+=vec3(.45,.65,.95)*flash*(.16+.85*flare);
+    // A reflected ray below the wave horizon strikes the next wave, not sky.
+    sky=mix(water,sky,smoothstep(-.22,.012,r.y));
+    vec3 color=mix(water,sky,fresnel);
+    float sandBar=shallow*(1.-smoothstep(.05,.46,sea))*(.5+.5*broad.a);
+    color+=sandBar*(1.-fresnel)*vec3(.079,.072,.048);
+    float specular=max(0.,dot(normalize(v+key),n));
+    float gloss=mix(815.,464.,rain)*(1.-.54*windDelta)*(.68+.32*detail);
+    vec3 gleam=mix(vec3(1.,.77,.48),radiance,rain);
+    color+=gleam*pow(specular,gloss)*(1.82+2.27*fresnel)*(.71+.29*detail)*(1.-.61*rain+.31*flash);
+    // A cold glint along the crest, visible broadside to the light too.
+    float lipLight=smoothstep(.13,.56,crestHeight)*sea;
+    color+=mix(vec3(.14,.149,.14),vec3(.173,.29,.42),rain)*
+      lipLight*pow(1.-facing,2.6)*(.26+.79*up);
+    #ifndef LIGHT_COAST
+      if(shallow>.01){
+        // Warped caustics on the sheltered sand, fading into deeper water.
+        vec2 bed=p*.233+rough*.078+(broad.ra-.5)*.06;
+        vec4 pool=texture2D(foamAtlas,bed+flowTime*vec2(.013,-.022));
+        color+=vec3(.029,.071,.054)*pool.r*shallow*(1.-fresnel)*(.43+.67*broad.r)*(1.-.75*rain);
+      }
+    #endif
 
     vec3 lamp = vec3(p.x<0.? -1.35 : 1.35, .70, p.y> -4.5 ? -2.77 : -6.23);
     if(p.x<0. && p.y< -7.96) lamp.z = -9.69;
@@ -395,7 +469,15 @@ export const waterFragment = /* glsl */ `
       float shade = 1.-smoothstep(.12,1.,length(vec2(under.x*.36,(under.y+.23*under.x)*1.12)));
       color *= 1.-shade*(.29+.23*(1.-fresnel));
     }
-    float reflection = glimmer(lamp,r) + glimmer(vec3(mooring.x+.96,.35,mooring.y+.02),r);
+    float reflection=0.;
+    if (p.y > -21. && abs(p.x)<13.) {
+      reflection=glimmer(lamp,r)+glimmer(vec3(mooring.x+.96,.35,mooring.y+.02),r);
+      if (p.x>5.9) {
+        float lampZ=p.y< -8.15 ? -10.345 : -6.93;
+        reflection+=glimmer(vec3(7.965,.69,lampZ),r);
+        if(p.y> -8.15) reflection+=glimmer(vec3(9.635,.69,lampZ),r);
+      }
+    }
     color += vec3(1.,.392,.097)*reflection*(1.+.71*overcast);
     #ifndef LIGHT_COAST
       if (overcast>.01) color += vec3(.057,.084,.116)*ringlets(p)*overcast*detail*(1.-sea);
@@ -422,33 +504,63 @@ export const waterFragment = /* glsl */ `
     // and residual flecks ride a slightly different current to the ripples.
     // Let the face of a high wave stay translucent. Foam should roll over
     // its lip, not paint the entire swell white as its amplitude increases.
-    float lip = (wave.z + .34*wave.y + .08*wave.x)/(1.+.94*max(0.,windDelta));
-    float streaks = .67*froth + .33*chop.r;
+    float lip=crestHeight-.17*wave.y/(1.+.85*max(0.,windDelta));
+    float streaks=.61*froth+.39*chop.r;
+    float fibres=web;
+    float oxygen=.5;
     #ifndef LIGHT_COAST
-      vec4 spray = texture2D(wind, vec2(p.x*.18, p.y*.58-flowTime*.18) + drift*2.6 + slope*.045);
-      streaks += .31*(spray.a-.5)+.20*(spray.r-.5);
+      vec2 advect=vec2(p.x*.149,p.y*.272-flowTime*.29)+drift*1.54+slope*.019;
+      vec4 spray=texture2D(wind,advect);
+      vec4 cells=texture2D(foamAtlas,advect+(spray.ra-.5)*.143);
+      streaks+=.26*(spray.a-.5)+.13*(spray.r-.5);
+      fibres=.61*cells.r+.28*cells.g+.23*spray.a;
+      oxygen=cells.b;
+      #ifdef FINE_SURF
+        vec4 fine=texture2D(foamAtlas,twist*advect*3.42+(spray.ra-.5)*.23);
+        fibres+=.26*fine.r-.12*fine.g;
+        oxygen=.53*oxygen+.47*fine.b;
+      #endif
     #endif
-    float crest = smoothstep(.58,.94,lip+1.36*(streaks-.5));
-    float lace = smoothstep(.66,.82,streaks+.22*lip);
-    float whitecap = (.65*crest+.35*lace)*sea*smoothstep(.04,${defaultWind},windStrength);
-    float breaking = max(foam,whitecap);
-    vec3 foamColor = vec3(.49,.743,.73) * (.67+.54*froth+.28*light) + radiance*flare*.28;
-    foamColor *= 1. - .35*overcast + .33*flash;
-    color = mix(color,foamColor,.92*breaking);
-    vec2 toBoat = p-skiff.xy;
-    if (abs(skiff.w) > .15 && dot(toBoat,toBoat) < 89.) {
-      vec2 stern = vec2(sin(skiff.z),cos(skiff.z))*sign(skiff.w);
-      float down = max(0., dot(toBoat,stern)-1.20);
-      float side = abs(dot(toBoat,vec2(stern.y,-stern.x)));
-      float size = clamp(abs(skiff.w)/5.2,.09,1.);
-      float length = .85+7.1*size;
-      float arm = abs(side-(.28+.27*down));
-      float edgeFoam = (1.-smoothstep(.03,.13+.06*down,arm))*smoothstep(.12,.75,froth);
-      float churn = (1.-smoothstep(.11,.48+.06*down,side))*smoothstep(.38,.63,froth);
-      float wake = smoothstep(.0,.18,down)*(1.-smoothstep(length*.34,length,down));
-      color = mix(color,foamColor,wake*size*(.58*edgeFoam+.47*churn));
+    float peaks=smoothstep(.2,.54,lip+.5*(streaks-.5));
+    float breakingLip=smoothstep(.28,.62,lip+.37*(streaks-.5));
+    float shreds=smoothstep(.49,.82,streaks+.23*lip+.13*fibres);
+    float whitecap=(.49*breakingLip+.47*shreds*peaks+.38*peaks*fibres)
+      *sea*smoothstep(.085,.72,windStrength);
+    float breaking=clamp(max(foam*(.58+.75*fibres),whitecap)*(.81+.38*oxygen),0.,1.);
+    vec3 foamColor=mix(vec3(.62,.786,.767),vec3(.42,.59,.767),rain);
+    foamColor*=.58+.54*froth+.28*light;
+    foamColor+=radiance*flare*.17;
+    foamColor*=1.-.16*overcast+.41*flash;
+    color=mix(color,foamColor,.94*breaking);
+
+    // Shaded keel, the bow wave and two receding rows of churn, all locked
+    // to the animated hull. Negative speed flips wake, never the shadow.
+    vec2 toBoat=p-skiff.xy;
+    float range2=dot(toBoat,toBoat);
+    if(range2<89.){
+      vec2 stern=vec2(sin(skiff.z),cos(skiff.z));
+      float along=dot(toBoat,stern);
+      float side=abs(dot(toBoat,vec2(stern.y,-stern.x)));
+      float hull=length(vec2(side*1.28,along*.564));
+      float shade=1.-smoothstep(.65,1.53,hull+.1*(froth-.5));
+      color*=1.-shade*(.34+.27*(1.-fresnel));
+      if(abs(skiff.w)>.15){
+        float d=along*sign(skiff.w);
+        float down=max(0.,d-1.11);
+        float speed=clamp(abs(skiff.w)/5.2,.09,1.);
+        float trail=.85+7.1*speed;
+        float wobble=.22*(streaks-.49)+.06*(broad.r-.5);
+        float arm=abs(side-(.44+.164*down)+wobble);
+        float edgeFoam=(1.-smoothstep(.018,.24+.093*down,arm))*smoothstep(.16,.73,streaks+.29*fibres);
+        float churn=(1.-smoothstep(.09,.52+.084*down,side))*smoothstep(.33,.74,froth+.37*fibres);
+        float wake=smoothstep(.0,.46,down)*(1.-smoothstep(trail*.23,trail,down));
+        float bow=abs(side-(.67-.195*max(0.,-d)-.055*d*d)+wobble);
+        float fan=(1.-smoothstep(.01,.23,bow))*smoothstep(-1.63,-.77,d)*(1.-smoothstep(-.22,1.69,d));
+        float cascade=fan*(.48+.68*fibres)+wake*(.63*edgeFoam+.54*churn);
+        color=mix(color,foamColor,clamp(speed*cascade*(.63+.54*oxygen),.0,.95));
+      }
+      if (range2<40.) color=mix(color,foamColor,min(.77,oarRing(p,pulseLeft,froth)+oarRing(p,pulseRight,froth)));
     }
-    if (dot(toBoat,toBoat)<40.) color = mix(color,foamColor,min(.77,oarRing(p,pulseLeft,froth)+oarRing(p,pulseRight,froth)));
     float fog = smoothstep(22.-7.*overcast,114.-42.*overcast,range);
     color = mix(color,mist(-v),fog);
     gl_FragColor = vec4(color,1.);

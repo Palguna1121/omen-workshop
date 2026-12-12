@@ -1,3 +1,4 @@
+import { Color } from "three";
 import type { P } from "./shopMesh";
 import { rng, ShoreMesh, sides, turn } from "./shoreMesh";
 
@@ -34,7 +35,7 @@ function volcano(b: ShoreMesh) {
 function seaArch(b: ShoreMesh) {
   // A basalt arch with a genuine opening. The top and underside follow
   // different sweeps, so the rock pinches at the crown and flares at the feet.
-  const n = b.low ? 10 : 17;
+  const n = b.low ? 10 : 20;
   const at = (i:number, inner:boolean, side:number): P => {
     const a = Math.PI*i/n, k = Math.sin(a);
     const span = inner ? 4.36 : 8.85;
@@ -43,13 +44,39 @@ function seaArch(b: ShoreMesh) {
     const lip = inner ? .46*Math.cos(7*a) : .73*Math.sin(9*a);
     return [24+u+.48*side, -1.95+h*k**.83+lip, -94+.221*u+side*(2.43-.97*k+.16*Math.cos(6*a))];
   };
-  for (let i=0; i<n; i++) {
-    for (const s of sides) {
-      b.patch(i%3 ? "#696b75" : "#5d6272", at(i,true,s),at(i,false,s),at(i+1,false,s),at(i+1,true,s));
-    }
-    b.patch("#394254",at(i,true,1),at(i+1,true,1),at(i+1,true,-1),at(i,true,-1));
-    b.patch("#80896c",at(i,false,-1),at(i+1,false,-1),at(i+1,false,1),at(i,false,1));
+  const wet = new Color("#26363a"), slate = new Color("#525c62");
+  const mineral = new Color("#85857c"), lichen = new Color("#718069"), fissure = new Color("#313b43");
+  for (const side of sides) {
+    const rows = Array.from({ length:n+1 }, (_,i) => {
+      const front = at(i,true,side), edge = at(i,false,side);
+      const bandCount = b.low ? 1 : 3;
+      return Array.from({length:bandCount+1}, (_,col) => {
+        const t=col/bandCount, sin=Math.sin(t*Math.PI);
+        const p:P = [
+          front[0] + (edge[0]-front[0])*t,
+          front[1] + (edge[1]-front[1])*t,
+          front[2] + (edge[2]-front[2])*t + side*sin*(.16+.24*Math.sin(i*2.53)-.13*Math.cos(i*3.9+col)),
+        ];
+        const grains = .48+.27*Math.sin(p[1]*2.93+p[0]*.54)+.13*Math.cos(p[0]*2.81+p[2]*.3);
+        const plant = Math.max(0,Math.sin(p[0]*.71+p[1]*.84)*.79+.06*Math.cos(i*8.8));
+        const crack = Math.max(0,Math.cos(p[1]*1.33+p[0]*.78))**7 * .43;
+        const color = slate.clone().lerp(mineral,Math.max(0,grains)*.54).lerp(fissure,crack);
+        color.lerp(lichen,t*.37*plant).lerp(wet, Math.min(1,Math.max(0,1-p[1]*.36))*.61);
+        return {p,paint:color};
+      });
+    });
+    b.stainedSheet(rows,side<0);
   }
+  const rim = (inner:boolean, dy:number, colors:string[]) => {
+    const paint = colors.map(c=>new Color(c));
+    return Array.from({length:n+1}, (_,i) => sides.map(side => {
+      const p=at(i,inner,side);
+      const color=paint[0].clone().lerp(paint[1],.5+.48*Math.sin(p[0]*.69+p[1]*dy));
+      return {p,paint:color};
+    }));
+  };
+  b.stainedSheet(rim(true,.9,["#35424c","#525b60"]),true);
+  b.stainedSheet(rim(false,1.2,["#706c65","#6f8161"]));
   for (const s of sides) {
     const x=24+s*7.16;
     b.stone(x,-.53,-92+1.54*s,2.56,2.42,2.04,"#3c4956","#697077");

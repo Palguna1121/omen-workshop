@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { BackSide, BufferGeometry, DoubleSide, Euler, Float32BufferAttribute, MathUtils, Vector3, Vector4, type LineSegments, type ShaderMaterial } from "three";
 import { gullGeometry, gullFragment, gullVertex } from "./gulls";
+import { foamAtlas, spindriftFragment, spindriftGeometry, spindriftVertex } from "./spindrift";
 import { seaLevel } from "./coastline";
 import { fire } from "./navigation";
 import {
@@ -144,7 +145,8 @@ const rainVertex = /* glsl */ `
     opacity = strength*overcast*(.29+.23*position.x+.11*flash)*mix(1.,.16,tail);
     // Wind stretches the head-to-tail vector; depth testing hides streaks
     // behind the canopy, the player and the water's surface.
-    view.xy += tail * vec2((.12+.36*overcast)*gust,1.) * speed * (.12+.21*overcast);
+    vec3 velocity=mat3(viewMatrix)*vec3(.29*gust,1.,-.12*gust);
+    view += tail*velocity*speed*(.117+.16*overcast)*(.66+.49*position.x);
     gl_Position = projectionMatrix*vec4(view,1.);
   }
 `;
@@ -176,14 +178,19 @@ export function Tide({
   const lightSea = waveDetail === "low";
   const wind = useMemo(() => windMap(lightSea), [lightSea]);
   useEffect(() => () => wind.dispose(), [wind]);
-  const skyDefines = useMemo(() => ({ LIGHT_COAST: low }), [low]);
+  const high=waveDetail==="high";
+  const foam=useMemo(()=>lightSea ? null : foamAtlas(high),[lightSea,high]);
+  const spray=useMemo(()=>!lightSea && particles && !reduced ? spindriftGeometry(high) : null,
+    [lightSea,particles,reduced,high]);
+  useEffect(()=>()=>foam?.dispose(),[foam]);
+  useEffect(()=>()=>spray?.dispose(),[spray]);
   const seaDefines = useMemo(() => ({ LIGHT_COAST: lightSea, FINE_SURF: waveDetail === "high" }), [lightSea, waveDetail]);
   const uniforms = useMemo(() => ({ time: { value: 0 }, windStrength: { value: defaultWind } }), []);
   const seaUniforms = useMemo(() => ({
-    ...uniforms, wind: { value: wind }, overcast: { value: 0 }, flash: { value: 0 },
+    ...uniforms, wind: { value: wind }, foamAtlas:{ value:foam }, overcast: { value: 0 }, flash: { value: 0 },
     flowTime: { value: 0 }, windStrength: { value: defaultWind }, skiff: { value: new Vector4(0,0,0,0) },
     pulseLeft:{value:new Vector4(0,0,0,2)}, pulseRight:{value:new Vector4(0,0,0,2)},
-  }), [uniforms, wind]);
+  }), [uniforms, wind, foam]);
   const blade = useMemo(()=>({ position:new Vector3(), rotation:new Euler(0,0,0,"YXZ") }),[]);
   const drift = useRef({
     time: 0, flow: 0, wind: windAmount(windStrength), cover: weatherAmount(weather),
@@ -194,6 +201,7 @@ export function Tide({
   useEffect(() => () => drops.dispose(), [drops]);
   const sky = useRef<ShaderMaterial>(null);
   const water = useRef<ShaderMaterial>(null);
+  const mist = useRef<ShaderMaterial>(null);
   const flock = useRef<ShaderMaterial>(null);
   const gulls = useMemo(() => gullGeometry(low ? 4 : 6), [low]);
   useEffect(() => () => gulls.dispose(), [gulls]);
@@ -236,13 +244,14 @@ export function Tide({
         if(ripple.w>=1.15 || reduced) ripple.z=0;
       }
     }
-    for (const material of [sky.current, water.current, rain.current?.material, flock.current]) {
+    for (const material of [sky.current, water.current, rain.current?.material, flock.current, mist.current]) {
       if (!material) continue;
       material.uniforms.time.value = time;
       material.uniforms.windStrength.value = state.wind;
       material.uniforms.flowTime.value = state.flow;
       material.uniforms.overcast.value = state.cover;
       material.uniforms.flash.value = flash;
+      if (boat && material===mist.current) material.uniforms.skiff.value.set(boat.x,boat.z,boat.heading,boat.wakeSpeed);
     }
     for(const material of [firelight.current,particlesMat.current]) {
       if(!material) continue;
@@ -253,7 +262,7 @@ export function Tide({
   return <>
     <mesh renderOrder={20} frustumCulled={false}>
       <sphereGeometry args={[135, 28, 14]} />
-      <shaderMaterial key={String(low)} ref={sky} uniforms={seaUniforms} defines={skyDefines} side={BackSide} depthWrite={false} vertexShader={skyVertex} fragmentShader={skyFragment} />
+      <shaderMaterial key={waveDetail} ref={sky} uniforms={seaUniforms} defines={seaDefines} side={BackSide} depthWrite={false} vertexShader={skyVertex} fragmentShader={skyFragment} />
     </mesh>
     {!reduced && <mesh name="bay-gulls" geometry={gulls} frustumCulled={false}>
       <shaderMaterial ref={flock} uniforms={seaUniforms} side={DoubleSide} vertexShader={gullVertex} fragmentShader={gullFragment} />
@@ -262,6 +271,10 @@ export function Tide({
       <planeGeometry args={[300, 300, ...grids[waveDetail]]} />
       <shaderMaterial key={waveDetail} ref={water} uniforms={seaUniforms} defines={seaDefines} vertexShader={waterVertex} fragmentShader={waterFragment} />
     </mesh>
+    {spray && <mesh name="crest-spindrift" geometry={spray} frustumCulled={false} renderOrder={11}>
+      <shaderMaterial key={waveDetail} ref={mist} transparent depthWrite={false} uniforms={seaUniforms}
+        vertexShader={spindriftVertex} fragmentShader={spindriftFragment} />
+    </mesh>}
     <lineSegments ref={rain} geometry={drops} visible={false} frustumCulled={false} renderOrder={12}>
       <shaderMaterial transparent depthWrite={false} uniforms={seaUniforms} vertexShader={rainVertex} fragmentShader={rainFragment} />
     </lineSegments>

@@ -1,4 +1,4 @@
-import { Int8BufferAttribute, Uint16BufferAttribute } from "three";
+import { type Color, Int8BufferAttribute, Uint16BufferAttribute } from "three";
 import { fire } from "./navigation";
 import { ShopMesh, type P } from "./shopMesh";
 
@@ -41,6 +41,17 @@ export class ShoreMesh extends ShopMesh {
     const crown = this.point([x+w*sx*.85, y+h*.96, z+d*sz*.85], top);
     for (let i=0; i<n; i++) this.faces.push(crown,start+2*n+i,start+2*n+(i+1)%n);
     // The cut bottom is buried under sand or below the waterline.
+  }
+
+  /** Shared normals along a weathered stone sheet. Keep each sharp lip separate. */
+  stainedSheet(rows: { p: P; paint: Color }[][], flip = false) {
+    const start = this.xyz.length / 3, cols = rows[0].length;
+    for (const row of rows) for (const {p,paint} of row) this.point(p,paint);
+    for (let y=0;y<rows.length-1;y++) for(let x=0;x<cols-1;x++){
+      const a=start+y*cols+x, b=a+1, c=a+cols+1, d=a+cols;
+      if(flip) this.faces.push(a,c,b,a,d,c);
+      else this.faces.push(a,b,c,a,c,d);
+    }
   }
 
   // Curved tapered ribbon. Vertex colour shades the root and picks out a sun tip.

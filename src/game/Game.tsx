@@ -168,7 +168,7 @@ function GameCanvas() {
           frameloop="demand"
           camera={{ position: [19, 8.6, 31], fov: 45, near: 0.1, far: 1200 }}
           gl={{
-            // Standar/Tinggi sudah memakai SMAA di composer. MSAA konteks
+            // Standar/Tinggi sudah memakai FXAA/SMAA di composer. MSAA konteks
             // tak bisa dimatikan setelah pindah ke Ringan tanpa me-reload.
             antialias: false,
             powerPreference: "high-performance",

@@ -1,3 +1,10 @@
+// An exceptionally late browser frame can otherwise advance a just-pressed
+// key by 30 Rapier steps at once. Leave all normal frame intervals alone;
+// take at most 7–8 steps on recovery without changing the 60 Hz fixed step.
+export function limitCatchUp(oldTimeMs: number, nowMs: number) {
+  return Math.max(oldTimeMs, nowMs - 125);
+}
+
 /**
  * Durasi dari Fiber (detik), bukan FPS sesaat. Ukur lagi setelah menurunkan
  * DPR: bila browser dikunci 15/30 Hz atau CPU sibuk, gambar lebih buram

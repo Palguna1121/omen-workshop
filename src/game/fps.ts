@@ -5,15 +5,17 @@ import { useFrame } from "@react-three/fiber";
 export const fps = { value: 0 };
 
 export function FpsMeter() {
-  const acc = useRef({ frames: 0, time: 0 });
-  useFrame((_, delta) => {
+  const acc = useRef({ frames: 0, last: 0 });
+  useFrame(() => {
     const a = acc.current;
+    // Use wall time, not the capped simulation delta after a GPU stall.
+    const now = performance.now();
+    if (!a.last) { a.last = now; return; }
     a.frames++;
-    a.time += delta;
-    if (a.time >= 0.5) {
-      fps.value = a.frames / a.time;
+    if (now - a.last >= 500) {
+      fps.value = a.frames * 1000 / (now - a.last);
       a.frames = 0;
-      a.time = 0;
+      a.last = now;
     }
   });
   return null;

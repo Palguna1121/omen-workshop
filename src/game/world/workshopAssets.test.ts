@@ -63,6 +63,13 @@ test("atlas dibagi, menjaga shader lama dan tidak mengganti normal buatan atau l
   assert.match(shader.vertexShader, /vNormalMapUv=vec2/);
   assert.match(shader.fragmentShader, /textureGrad\(normalMap/);
   assert.doesNotMatch(shader.fragmentShader, /#include <normal_fragment_maps>/);
+  assert.match(shader.fragmentShader, /if \(omFade > 0\.\) \{[\s\S]*?textureGrad/);
+  const upgraded = new Texture();
+  const version = wood.version;
+  restore.replace(upgraded);
+  assert.equal(wood.normalMap, upgraded);
+  assert.equal(wood.roughnessMap, upgraded);
+  assert.equal(wood.version, version, "same shader after changing atlas size");
   restore();
   assert.equal(wood.normalMap, null);
   assert.equal(wood.roughnessMap, null);

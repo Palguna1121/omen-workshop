@@ -1,3 +1,4 @@
+import { weatherFocusSelector } from "./weather";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSettings } from "@/store/settingsStore";
 import { Icon } from "@/ui/Icon";
@@ -86,7 +87,7 @@ export function useBeachPointer(walk: BeachWalk, mode: PointerMode, onPick: (id:
     function key(event: KeyboardEvent) {
       if (event.code === "Escape") { preventExtraEscape(event); return; }
       if (mode === "off" || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
-      if (event.target instanceof Element && event.target.closest("input,select,textarea,[contenteditable=true],[data-weather-control]")) return;
+      if (event.target instanceof Element && event.target.closest("input,select,textarea,[contenteditable=true]," + weatherFocusSelector)) return;
       if (mode === "boat" && event.code === "KeyR") {
         event.preventDefault();
         walk.faceSea();

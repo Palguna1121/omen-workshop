@@ -1,6 +1,7 @@
 import {
   Bloom,
   EffectComposer,
+  FXAA,
   N8AO,
   SMAA,
   ToneMapping,
@@ -12,7 +13,8 @@ import { useSettings } from "@/store/settingsStore";
 /**
  * Bloom hanya menangkap material glow (nilai HDR > 1), lalu tone mapping ACES.
  * MSAA composer bentrok dengan mipmap bloom pada three r186 (layar kosong),
- * jadi anti-aliasing memakai SMAA. Ambient occlusion (N8AO) hanya di kualitas
+ * jadi gunakan FXAA satu langkah di Standar dan SMAA di Tinggi.
+ * Ambient occlusion (N8AO) hanya di kualitas
  * "high": di iGPU Radeon 780M interior turun dari 60 ke ~51 fps.
  */
 export function Effects() {
@@ -30,7 +32,7 @@ export function Effects() {
       {bloom ? (
         <Bloom
           mipmapBlur
-          levels={ao ? 7 : 5}
+          levels={ao ? 7 : 4}
           intensity={0.85}
           luminanceThreshold={1}
           luminanceSmoothing={0.3}
@@ -41,7 +43,7 @@ export function Effects() {
       )}
       <Vignette offset={0.32} darkness={0.55} />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-      <SMAA />
+      {ao ? <SMAA /> : <FXAA />}
     </EffectComposer>
   );
 }

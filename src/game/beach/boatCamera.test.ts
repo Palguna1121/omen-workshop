@@ -62,3 +62,18 @@ test("lowest orbit stays above the swell in the protected bay and the open sea",
     }
   }
 });
+
+test("cruising exposes the horizon while fishing retains the original sightline", () => {
+  const boat = new SeaBoat();
+  boat.z = -33;
+  for (const coverage of [0,.62,1]) for (const portrait of [0,1]) {
+    boat.cover=coverage;
+    const view={yaw:0,tilt:0};
+    const sailing=boatOrbit(boat,0,view,portrait,0);
+    const fishing=boatOrbit(boat,0,view,portrait,1);
+    assert.ok(sailing.pitch < (portrait ? .29 : .24));
+    assert.ok(Math.abs(fishing.pitch-(.264+.035*coverage))<1e-7);
+    const horizon=new Vector3(boat.x,0,boat.z-100).project(lens(sailing,portrait));
+    assert.ok(horizon.y>0 && horizon.y<.55);
+  }
+});

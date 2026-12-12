@@ -48,7 +48,7 @@ export function WeatherControl({ mode, change, tuning, tune, inFishing = false }
         onClick={() => setOpen(!open)}>
       <Mark mode={mode} /><span>Pengaturan</span>
     </button>
-    {open && <section className={styles.options} id={optionsId} aria-label="Pengaturan Pantai Bara">
+    {open && <section data-weather-panel="" className={styles.options} id={optionsId} aria-label="Pengaturan Pantai Bara">
       <header className={styles.heading}>
         <div><small>PANTAI BARA</small><strong>Pengaturan pantai</strong></div>
         <button type="button" data-beach-settings-close="" aria-label="Tutup pengaturan"

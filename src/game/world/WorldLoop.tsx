@@ -1,8 +1,8 @@
 import { useLayoutEffect, useMemo } from "react";
-import { useFrame, useThree } from "@react-three/fiber";
+import { addEffect, useFrame, useThree } from "@react-three/fiber";
 import { useGameStore } from "@/store/gameStore";
 import { useSettings } from "@/store/settingsStore";
-import { PixelBudget } from "./frameBudget";
+import { limitCatchUp, PixelBudget } from "./frameBudget";
 
 /** Hanya Workshop. Arcade dan Pantai punya jam, input dan anggaran sendiri. */
 export function WorldLoop({ ceiling }: { ceiling: number }) {
@@ -12,6 +12,16 @@ export function WorldLoop({ ceiling }: { ceiling: number }) {
   const mode = useGameStore(s => s.menuOpen || s.mapOpen ? "paused"
     : s.phase === "ready" && s.reducedMotion ? "still" : s.phase);
   const budget = useMemo(() => adaptive ? new PixelBudget(ceiling) : null, [ceiling, adaptive]);
+
+  useLayoutEffect(() => {
+    if (mode !== "playing") return;
+    // Before Fiber samples this canvas's clock. Rapier, camera and character
+    // then see the same interval, with the original interpolation intact.
+    const clock = get().clock;
+    return addEffect(() => {
+      if (clock.running) clock.oldTime = limitCatchUp(clock.oldTime, performance.now());
+    });
+  }, [get, mode]);
 
   useLayoutEffect(() => {
     // Saat dilanjutkan, jangan menghitung waktu di peta/menu/tab lain
