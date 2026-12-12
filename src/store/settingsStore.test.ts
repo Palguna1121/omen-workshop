@@ -33,10 +33,21 @@ describe("Pengaturan", () => {
     assert.equal(s().graphics.ao, true);
     assert.equal(s().graphics.showFps, true);
   });
+  test("HUD ponsel mewarisi default lama, dibatasi, dan direset sendiri", () => {
+    const s = useSettings.getState;
+    assert.deepEqual(sanitize({ controls: { sensitivity: 1.5 } }).mobileHud, defaults.mobileHud);
+    s().setMobileHud({ hand: "right", moveLift: 500, actionLift: -20, opacity: .1, size: 9, minimap: true });
+    assert.deepEqual(s().mobileHud, { hand: "right", moveLift: 52, actionLift: 0, opacity: .45, size: 1.25, minimap: true });
+    s().setMobileHud(defaults.mobileHud);
+    assert.deepEqual(s().mobileHud, defaults.mobileHud);
+    assert.equal(s().graphics.preset, "medium");
+  });
   test("FPS saja tidak mengubah preset; deteksi perangkat tidak menyimpan", () => {
     const s = useSettings.getState;
-    s().setGraphics({ showFps: true });
+    s().setGraphics({ showFps: true, adaptive: false });
     assert.equal(s().graphics.preset, "medium");
+    assert.equal(s().graphics.adaptive, false);
+    assert.equal(sanitize({ graphics: { adaptive: "off" } }).graphics.adaptive, true);
     useSettings.setState({ stored: false });
     s().applyPreset("low", false);
     assert.equal(s().stored, false);

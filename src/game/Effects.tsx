@@ -30,6 +30,7 @@ export function Effects() {
       {bloom ? (
         <Bloom
           mipmapBlur
+          levels={ao ? 7 : 5}
           intensity={0.85}
           luminanceThreshold={1}
           luminanceSmoothing={0.3}

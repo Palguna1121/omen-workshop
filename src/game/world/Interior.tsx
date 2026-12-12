@@ -1,3 +1,4 @@
+import { WorkshopDressing } from "./WorkshopDressing";
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { RoundedBox } from "@react-three/drei";
@@ -191,45 +192,6 @@ function GamingChair({ position, rotationY = 0 }: { position: Vec3; rotationY?: 
   );
 }
 
-export function Motorcycle({ position, rotationY = 0 }: { position: Vec3; rotationY?: number }) {
-  const body = surface({ color: "#221c2c", metalness: 0.55, roughness: 0.35 });
-  const purple = surface({ color: "#4b2a7a", metalness: 0.5, roughness: 0.35 });
-  const chrome = surface({ color: "#a8a6b5", metalness: 0.9, roughness: 0.25 });
-  const tire = surface({ color: "#151218", roughness: 0.9 });
-  return (
-    <group position={position} rotation={[0, rotationY, 0]}>
-      {[-0.72, 0.72].map((z) => (
-        <group key={z} position={[0, 0.36, z]} rotation={[0, Math.PI / 2, 0]}>
-          <mesh material={tire} castShadow>
-            <torusGeometry args={[0.27, 0.09, 10, 24]} />
-          </mesh>
-          <mesh material={glow(palette.cyan, 4)}>
-            <torusGeometry args={[0.19, 0.012, 6, 24]} />
-          </mesh>
-          <mesh material={chrome} rotation={[Math.PI / 2, 0, 0]}>
-            <cylinderGeometry args={[0.06, 0.06, 0.2, 10]} />
-          </mesh>
-        </group>
-      ))}
-      <RoundedBox args={[0.32, 0.3, 0.9]} radius={0.08} position={[0, 0.66, 0.02]} material={body} castShadow />
-      <RoundedBox args={[0.36, 0.22, 0.52]} radius={0.1} position={[0, 0.88, -0.22]} material={purple} castShadow />
-      <RoundedBox args={[0.3, 0.1, 0.55]} radius={0.04} position={[0, 0.86, 0.32]} material={surface({ color: "#141016", roughness: 0.8 })} />
-      <Block position={[0, 0.84, 0.66]} rotation={[0.5, 0, 0]} size={[0.24, 0.08, 0.3]} color="#221c2c" />
-      <Block position={[0, 0.66, -0.7]} rotation={[-0.35, 0, 0]} size={[0.06, 0.7, 0.06]} material={chrome} />
-      <Block position={[0, 1.02, -0.58]} size={[0.62, 0.04, 0.04]} material={chrome} />
-      <RoundedBox args={[0.3, 0.24, 0.2]} radius={0.06} position={[0, 0.98, -0.72]} material={body} />
-      <mesh position={[0, 0.98, -0.83]} rotation={[Math.PI / 2, 0, 0]} material={glow("#bff6ff", 5)}>
-        <cylinderGeometry args={[0.07, 0.07, 0.02, 12]} />
-      </mesh>
-      <Block position={[0, 0.88, 0.95]} size={[0.16, 0.05, 0.04]} glowColor="#ff3b5c" glowIntensity={4} />
-      <Block position={[0.17, 0.62, 0.02]} size={[0.02, 0.04, 0.7]} glowColor={palette.cyan} glowIntensity={3} />
-      <Block position={[-0.17, 0.62, 0.02]} size={[0.02, 0.04, 0.7]} glowColor={palette.cyan} glowIntensity={3} />
-      <mesh position={[0.12, 0.42, 0.4]} rotation={[Math.PI / 2 - 0.15, 0, 0]} material={chrome}>
-        <cylinderGeometry args={[0.04, 0.05, 0.7, 8]} />
-      </mesh>
-    </group>
-  );
-}
 
 const indoorPotted: KitItem[] = [
   { position: [-5.35, 0.08, -1.25], rotation: 0.4, scale: 1.25 },
@@ -281,6 +243,7 @@ export function Interior() {
   const books = ["#5a2f7a", "#b34a3c", "#d4a14a", "#2f5d6a", "#e3d3b5", "#7a3a52"];
   return (
     <group>
+      <WorkshopDressing zone="interior" />
       <StaticBatch>
         {/* ===== Meja komputer (Keahlian), kiri belakang ===== */}
         <group position={[-3.3, 0, -4.3]}>
@@ -554,7 +517,6 @@ export function Interior() {
         <CuboidCollider position={[GARAGE.minX + 0.7, 0.45, 1.2]} args={[0.5, 0.45, 1.65]} />
         <CuboidCollider position={[-3.75, 0.24, 1.2]} args={[0.45, 0.24, 0.72]} />
         <CuboidCollider position={[-3.3, 0.5, -3.35]} args={[0.32, 0.5, 0.32]} />
-        <CuboidCollider position={[2.75, 0.5, 3.3]} args={[0.3, 0.5, 0.9]} rotation={[0, -0.55, 0]} />
         {/* Bean bag + kucing: cukup tinggi agar kamera tidak menembus kucing. */}
         <CuboidCollider position={[-2.55, 0.55, 3.3]} args={[0.5, 0.55, 0.5]} />
         <CuboidCollider position={[7.25, 0.5, 2.5]} args={[0.45, 0.5, 1.0]} />

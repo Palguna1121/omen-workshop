@@ -1,16 +1,17 @@
 import { BeachStick, Recenter } from "./TouchControls";
 import type { BeachWalk } from "./navigation";
 import { useEffect, useRef, type PointerEvent } from "react";
-import { bluewaterZ, boatMooring, type BoatMode, type SeaBoat } from "./seaBoat";
+import { bluewaterZ, boatMooring, type BoatMode, type BoatTransfer, type SeaBoat } from "./seaBoat";
 import styles from "./Beach.module.css";
 
 const directions = [
   ["KeyA","Belok kiri","←"], ["KeyW","Maju","↑"], ["KeyS","Mundur","↓"], ["KeyD","Belok kanan","→"],
 ] as const;
 
-export function BoatControls({ boat, walk, boarding, mode, ready, fish, dock }: {
+export function BoatControls({ boat, walk, boarding, transfer, mode, ready, fish, dock }: {
   walk: BeachWalk;
   boarding: boolean;
+  transfer?: BoatTransfer;
   boat: SeaBoat; mode: BoatMode; ready: boolean; fish: () => void; dock: () => void;
 }) {
   const readout = useRef<HTMLElement>(null);
@@ -27,7 +28,8 @@ export function BoatControls({ boat, walk, boarding, mode, ready, fish, dock }: 
   },[boat]);
   return <aside className={styles.boatHud} aria-label="Kemudi perahu">
     <div className={styles.boatStatus} role="status">
-      {boarding ? "Omen sedang naik perahu…" : mode === "returning" ? "Merapat ke dermaga…" : ready ? "Laut terbuka · siap memancing"
+      {transfer === "landing" ? "Omen turun ke dermaga…" : transfer === "turning" ? "Memutar haluan ke laut…"
+        : boarding ? "Omen sedang naik perahu…" : mode === "returning" ? "Mendayung ke dermaga…" : ready ? "Laut terbuka · siap memancing"
         : <><span className={styles.desktopHint}>Dayung ke laut sampai tombol mancing aktif.</span>
           <span className={styles.touchHint}>Dorong stik ke atas untuk mendayung.</span></>}
       <small data-boat-distance="" ref={readout} aria-hidden="true" />

@@ -12,6 +12,8 @@ import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { Box3, DoubleSide, Group, Mesh, SkinnedMesh, Sphere, Vector3, type Material } from "three";
 import { characterAsset, playerMotion } from "../config";
 import { runtime } from "../runtime";
+import { bike } from "./bike";
+import { bindRider, setBikeSitting } from "./bikeRider";
 import { useGameStore } from "@/store/gameStore";
 import { configureJumpAction, pauseCharacterAnimation, prepareCharacterClips } from "./animations";
 
@@ -115,6 +117,7 @@ function Model({ url }: { url: string }) {
     };
   }, [gltf]);
   const { actions, mixer } = useAnimations(clips, scene);
+  const ridePose = useMemo(()=>bindRider(scene),[scene]);
   const current = useRef("");
   const stationaryTime = useRef(0);
   useEffect(() => {
@@ -138,7 +141,7 @@ function Model({ url }: { url: string }) {
       : 0;
     const sit = characterAsset.animations.sit;
     const configured =
-      runtime.pose && actions[sit]
+      (runtime.pose || bike.seat>.066) && actions[sit]
         ? sit
         : !runtime.grounded
         ? characterAsset.animations.jump
@@ -156,10 +159,13 @@ function Model({ url }: { url: string }) {
       current.current = desired;
     }
     const action = actions[current.current];
+    if (action && current.current===sit) setBikeSitting(action,bike.active);
     if (current.current !== characterAsset.animations.jump) {
       action?.setEffectiveTimeScale(runtime.grounded && runtime.speed > 4 && !actions[characterAsset.animations.run] ? 1.7 : 1);
     }
   }, -1);
+  // Register after useAnimations: bend the same skinned Omen, not a duplicate.
+  useFrame(()=>ridePose(bike.seat,bike.fork));
   return (
     <group
       position={[0, floor, 0]}

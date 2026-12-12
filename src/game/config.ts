@@ -104,7 +104,7 @@ export const spots: Spot[] = [
   {
     id: "bike",
     kind: "pulse",
-    verb: "Panaskan mesin",
+    verb: "Naik motor",
     object: "Motor neon",
     position: [2.55, 0, 2.4],
     radius: 1.5,

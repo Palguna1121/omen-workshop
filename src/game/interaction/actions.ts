@@ -1,3 +1,4 @@
+import { bike } from "../player/bike";
 import { useGameStore } from "@/store/gameStore";
 import { spots, type SpotId } from "../config";
 import { sfx } from "../audio/sound";
@@ -20,7 +21,12 @@ export function standUp() {
 /** Jalankan aksi spot. Satu pintu masuk untuk keyboard, tombol HTML, dan sentuh. */
 export function interact(id: SpotId | null) {
   const state = useGameStore.getState();
-  if (state.phase !== "playing" || state.menuOpen) return;
+  if (state.phase !== "playing" || state.menuOpen || state.mapOpen) return;
+  if (bike.active) {
+    bike.requestExit();
+    runtime.mobile.sprint = false;
+    return;
+  }
   if (state.seated) {
     standUp();
     return;
@@ -55,8 +61,14 @@ export function interact(id: SpotId | null) {
       break;
     }
     case "pulse":
+      if (!runtime.grounded || runtime.player.y > 1.62 ||
+          !bike.mount(runtime.player.x,runtime.player.z,runtime.heading)) return;
+      state.setNearest(null);
       state.rev();
       sfx("rev");
+      state.say(matchMedia("(pointer: coarse)").matches
+        ? "Joystick ↑ gas, ↓ mundur, ← → belok. Ketuk Turun untuk parkir."
+        : "W/S gas & mundur · A/D belok · Spasi rem · E turun");
       break;
     case "teleport":
       runtime.teleport = { position: spot.destination!.position, yaw: spot.destination!.yaw };

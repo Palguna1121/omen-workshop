@@ -157,8 +157,11 @@ export class BeachWalk {
     this.stop();
     this.x = boatLanding.x;
     this.z = boatLanding.z;
-    this.heading = Math.PI;
-    this.faceSea();
+    // Omen steps off the bow facing land. Forward now leads down the pier.
+    this.heading = 0;
+    this.yaw = Math.PI;
+    this.tilt = 0;
+    this.viewRevision++;
   }
 
   boardingAnimation(active: boolean) { this.speed = active ? 2.55 : 0; }

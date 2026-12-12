@@ -32,6 +32,7 @@ import { playerMotion } from "./config";
 import { useTravel } from "@/ui/TravelButton";
 import { runtime } from "./runtime";
 import { ProfileContext, renderDpr, renderProfile, softwareRenderer } from "./world/renderProfile";
+import { WorldLoop } from "./world/WorldLoop";
 
 export function GameFallback() {
   return (
@@ -125,6 +126,7 @@ function GameCanvas() {
   const resolution = useSettings((s) => s.graphics.resolution);
   const profile = useSettings((s) => renderProfile(s.graphics, device.software));
   const [deviceDpr] = useState(() => Math.min(globalThis.devicePixelRatio || 1, 1.5));
+  const ceiling = renderDpr(profile, deviceDpr, resolution);
   const phase = useGameStore((s) => s.phase);
   const paused = useGameStore(
     (s) => s.menuOpen || s.mapOpen || s.phase !== "playing",
@@ -162,7 +164,8 @@ function GameCanvas() {
       <div className="game-canvas">
         <Canvas
           shadows={{ type: PCFShadowMap }}
-          dpr={renderDpr(profile, deviceDpr, resolution)}
+          dpr={ceiling}
+          frameloop="demand"
           camera={{ position: [19, 8.6, 31], fov: 45, near: 0.1, far: 1200 }}
           gl={{
             // Standar/Tinggi sudah memakai SMAA di composer. MSAA konteks
@@ -188,12 +191,13 @@ function GameCanvas() {
           }}
         >
           <color attach="background" args={["#1c1430"]} />
+          <WorldLoop ceiling={ceiling} />
           <Suspense fallback={null}>
             <Physics gravity={[0, playerMotion.gravity, 0]} paused={paused} timeStep={1 / 60}>
               <ProfileContext.Provider value={profile}>
                 <World />
+                <Player />
               </ProfileContext.Provider>
-              <Player />
               <InteractionSystem />
               <SceneReady onReady={markReady} />
               <GameCamera />

@@ -1,3 +1,4 @@
+import { WorkshopDressing } from "./WorkshopDressing";
 import { CuboidCollider, RigidBody } from "@react-three/rapier";
 import { GROUND_TOP, HOUSE } from "./layout";
 import { Lamp, RattanLantern, StringLights, WallSconce } from "./Lanterns";
@@ -86,6 +87,7 @@ export function House() {
   const posts = [-16.6, -12.75, -10.45, -7.2];
   return (
     <group>
+      <WorkshopDressing zone="porch" />
       <StaticBatch>
         {/* Plinth batu menaikkan rumah dari halaman. */}
         <Block position={[CX, (GROUND_TOP + HOUSE.floor) / 2, CZ]} size={[W, HOUSE.floor - GROUND_TOP, D]} material={stone} map={stoneWallTexture()} />

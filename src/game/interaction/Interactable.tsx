@@ -1,3 +1,4 @@
+import { bike } from "../player/bike";
 import { useCallback } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Vector3 } from "three";
@@ -17,7 +18,9 @@ export function InteractionMarkerPosition() {
     const id = useGameStore.getState().nearest;
     const spot = id ? byId.get(id) : undefined;
     if (!spot) { marker.style.visibility = "hidden"; return; }
-    projected.set(spot.position[0], spot.iconHeight - 0.85, spot.position[2]).project(camera);
+    if (spot.id === "bike") projected.set(bike.x, spot.iconHeight-.85, bike.z);
+    else projected.set(spot.position[0], spot.iconHeight - 0.85, spot.position[2]);
+    projected.project(camera);
     if (projected.z < -1 || projected.z > 1 || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1) {
       marker.style.visibility = "hidden";
       return;

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useGameStore } from "@/store/gameStore";
 import { crystals, spots } from "@/game/config";
+import { bike } from "@/game/player/bike";
 import { runtime } from "@/game/runtime";
 import { BOUNDS, GARAGE, HOUSE } from "@/game/world/layout";
 import { iconPaths } from "./Icon";
@@ -11,6 +12,7 @@ const VIEW = { minX: BOUNDS.minX - 2, maxX: BOUNDS.maxX + 2, minZ: BOUNDS.minZ -
 const WORLD_W = VIEW.maxX - VIEW.minX;
 const WORLD_H = VIEW.maxZ - VIEW.minZ;
 export const MAP_ASPECT = WORLD_W / WORLD_H;
+const bikeSpot = spots.find((spot) => spot.id === "bike");
 
 const trees: [number, number, number][] = [
   [-18.4, 11.4, 3.6],
@@ -126,7 +128,7 @@ function drawBase(p: Painter, labels: boolean) {
     label(p, "← Laut", BOUNDS.minX + 1.6, BOUNDS.minZ - 0.8, 10, "#c9a7ff");
   }
   for (const spot of spots) {
-    if (spot.id === "roof") continue;
+    if (spot.id === "roof" || spot.id === "bike") continue;
     if (labels) {
       icon(p, spot.icon, spot.position[0], spot.position[2], 13, spot.color);
       if (spot.id === "arcadeGate") label(p, spot.object, spot.position[0], spot.position[2] - 1.05, 10, spot.color);
@@ -163,6 +165,15 @@ function icon(p: Painter, name: keyof typeof iconPaths, x: number, z: number, si
 /** Lapisan dinamis: kristal yang ditemukan, posisi & arah pemain. */
 function drawDynamic(p: Painter, large: boolean, found: string[]) {
   const { ctx } = p;
+  if (bikeSpot && !bike.active) {
+    if (large) icon(p, bikeSpot.icon, bike.x, bike.z, 13, bikeSpot.color);
+    else {
+      ctx.fillStyle = bikeSpot.color;
+      ctx.beginPath();
+      ctx.arc(p.px(bike.x), p.pz(bike.z), 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
   for (const c of crystals) {
     if (!found.includes(c.id)) continue;
     const x = p.px(c.position[0]);
@@ -231,17 +242,19 @@ function MapCanvas({ width, large, className }: { width: number; large: boolean;
     const ctx = el.getContext("2d")!;
     let frame = 0;
     let visible = false;
-    let previous: { x: number; z: number; yaw: number; heading: number; found: string[] } | undefined;
+    let previous: { x: number; z: number; yaw: number; heading: number; bikeX: number; bikeZ: number; riding: boolean; found: string[] } | undefined;
     const projection = painter(ctx, width);
     const stop = () => window.clearInterval(frame);
     const refresh = () => {
       const { x, z } = runtime.player;
       const { yaw, heading } = runtime;
       const { found } = useGameStore.getState();
-      if (previous && found === previous.found &&
+      const { x: bikeX, z: bikeZ, active: riding } = bike;
+      if (previous && found === previous.found && previous.riding === riding &&
+          (riding || (previous.bikeX === bikeX && previous.bikeZ === bikeZ)) &&
           Math.abs(x - previous.x) < .035 && Math.abs(z - previous.z) < .035 &&
           Math.abs(yaw - previous.yaw) < .012 && Math.abs(heading - previous.heading) < .025) return;
-      previous = { x, z, yaw, heading, found };
+      previous = { x, z, yaw, heading, bikeX, bikeZ, riding, found };
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(base, 0, 0);
       ctx.scale(dpr, dpr);

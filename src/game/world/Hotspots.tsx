@@ -1,3 +1,4 @@
+import { bike } from "../player/bike";
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Billboard } from "@react-three/drei";
@@ -33,6 +34,10 @@ export function Hotspots() {
     const reduced = useGameStore.getState().reducedMotion;
     groups.current.forEach((g, i) => {
       if (!g) return;
+      if (spots[i].id === "bike") {
+        if (bike.active) { g.visible = false; return; }
+        g.position.x = bike.x; g.position.z = bike.z;
+      }
       g.position.y = spots[i].iconHeight + (reduced ? 0 : Math.sin(t * 1.6 + i) * 0.06);
       // Memudar saat kamera terlalu dekat agar ikon tidak menutupi layar.
       const d = camera.position.distanceTo(g.position);

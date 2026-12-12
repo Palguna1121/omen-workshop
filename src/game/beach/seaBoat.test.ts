@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { boatLanding, boatMooring, boatLookout, canSail, offshoreZ, SeaBoat } from "./seaBoat";
+import { boatLanding, boatMooring, boatLookout, canSail, offshoreZ, returnCourse, SeaBoat } from "./seaBoat";
+import { crossDeck } from "./boatTransfer";
+import { seaLevel } from "./coastline";
 import { BeachWalk, canStand, deckHeight } from "./navigation";
 
 test("Omen can walk to the edge of the new pier, not beyond it", () => {
@@ -44,7 +46,8 @@ test("drive offshore by key or touch, anchor, coast to a dock safely", () => {
     keys.clear();
     assert.ok(boat.returnToPier());
     step(20);
-    assert.deepEqual([boat.x,boat.z,boat.heading,boat.mode],[boatMooring.x,boatMooring.z,0,"ashore"]);
+    assert.deepEqual([boat.x,boat.z,boat.heading,boat.mode],[boatMooring.x,boatMooring.z,Math.PI,"ashore"]);
+    assert.ok(boat.bowIn);
   }
 });
 
@@ -91,4 +94,114 @@ test("sailing width opens progressively into the outer sea; return works from it
     }
     assert.equal(boat.mode,"ashore");
   }
+});
+
+test("the entire return route stays navigable from both outer corners and the edges of the cove", () => {
+  for (let x = -34; x<=34; x+=.85) for (let z:number = boatMooring.z; z>=boatLookout.minZ; z-=.8) {
+    if (!canSail(x,z)) continue;
+    let from = { x,z };
+    const route = returnCourse(from);
+    assert.deepEqual(route.at(-1),boatMooring);
+    for (const goal of route) {
+      if (goal===boatMooring) {
+        assert.equal(from.x,goal.x);
+        assert.ok(from.z<goal.z);
+      }
+      for (let j=1;j<40;j++) {
+        const px=from.x+(goal.x-from.x)*j/40, pz=from.z+(goal.z-from.z)*j/40;
+        assert.ok(canSail(px,pz),`unsafe route from ${x},${z} at ${px},${pz}`);
+      }
+      from = goal;
+    }
+  }
+});
+
+test("steer with opposing blades, approach bow first, stow both blades and turn out on the next trip", () => {
+  const held = new Set(["KeyW","KeyD"]);
+  for (const fps of [15,30,60,120]) for (const [x,z] of [
+    [-33,-74],[33,-49],[-11.7,-15.999],[-11.7,-16],[-7.58,-12.54],[8.8,-30],[8.8,-12.54],
+  ]) {
+    const boat = new SeaBoat(), dt=1/fps;
+    boat.x=x;boat.z=z;boat.heading=.83;
+    boat.board();boat.seated(true);boat.returnToPier();
+    let stroke=false, counter=false, advanced=false;
+    for (let i=0;i<fps*35 && boat.mode==="returning";i++) {
+      const { x:prevX,z:prevZ,heading } = boat;
+      boat.sea(dt,.85,"storm",false);
+      boat.step(dt,held);
+      const dx=boat.x-prevX,dz=boat.z-prevZ;
+      const turn=boat.heading-heading;
+      assert.ok(Math.abs(Math.atan2(Math.sin(turn),Math.cos(turn)))<=2.231*dt);
+      assert.ok(boat.wakeSpeed>=0);
+      assert.ok(canSail(boat.x,boat.z));
+      assert.ok(!boat.ready);
+      if (boat.row.left.power*boat.row.right.power<-.1) counter=true;
+      if (Math.hypot(dx,dz)<1e-9) continue;
+      // A correct wake sign alone would not prove the hull isn't reversing.
+      assert.ok(-dx*Math.sin(boat.heading)-dz*Math.cos(boat.heading)>Math.hypot(dx,dz)-1e-8);
+      if (boat.row.left.power>.1 && boat.row.right.power>.1) stroke=true;
+      if (boat.z>boatMooring.z-1 && dz>0 && boat.x===boatMooring.x) {
+        assert.equal(boat.heading,Math.PI);
+        advanced=true;
+      }
+    }
+    assert.ok(stroke && counter && advanced);
+    assert.equal(boat.mode,"ashore");
+    for (let i=0;i<fps;i++) boat.sea(dt,.85,"storm",false);
+    assert.ok(boat.bowIn && !boat.sitting && boat.row.stowed===1);
+    assert.ok(boat.board());
+    boat.seated(true);
+    let pivots=0;
+    while (boat.turningOut && pivots<fps*3) {
+      assert.ok(boat.boarding);
+      assert.equal(boat.z,boatMooring.z);
+      boat.step(dt,new Set());
+      pivots++;
+    }
+    assert.ok(pivots>fps && pivots<3*fps);
+    assert.ok(!boat.bowIn && !boat.boarding);
+    assert.equal(boat.heading,0);
+    boat.step(dt,new Set(["KeyW"]));
+    assert.ok(boat.z<boatMooring.z);
+  }
+});
+
+test("the disembarkation crosses the high stem and hands the player back facing land", () => {
+  let lastZ=-Infinity, cleared=false;
+  for (let i=0;i<=120;i++) {
+    const p = crossDeck(1-i/120,true,true);
+    const z = boatLanding.z+(boatMooring.z-p.z-boatLanding.z)*p.onHull;
+    const y = .08+(seaLevel+p.y-.08)*p.onHull+p.lift;
+    assert.ok(z>=lastZ-1e-8 && p.yaw===0);
+    if (Math.abs(z-(boatMooring.z+1.84))<.04) {
+      assert.ok(y>.54);
+      cleared=true;
+    }
+    lastZ = z;
+  }
+  assert.ok(cleared);
+  assert.equal(lastZ,boatLanding.z);
+  assert.ok(crossDeck(1,true,true).sits);
+  assert.ok(crossDeck(.54,true,true).walking);
+  assert.equal(crossDeck(0,true,false).yaw,-Math.PI);
+  const walk = new BeachWalk();
+  walk.shoreLanding();
+  assert.equal(walk.heading,0);
+  walk.keys.add("KeyW");
+  walk.step(1/30);
+  assert.ok(walk.z>boatLanding.z && canStand(walk.x,walk.z));
+});
+
+test("reduced motion still returns forward and can sail again without a cinematic turn", () => {
+  const boat = new SeaBoat();
+  boat.board();
+  boat.sea(1/30,0,"clear",true);
+  boat.returnToPier();
+  for (let i=0;i<300 && boat.mode==="returning";i++) boat.step(1/30,new Set());
+  assert.ok(boat.bowIn && boat.heading===Math.PI);
+  assert.ok(boat.board());
+  boat.step(1/30,new Set(["KeyW"]));
+  assert.ok(!boat.turningOut && !boat.boarding);
+  assert.equal(boat.heading,0);
+  assert.ok(boat.z<boatMooring.z);
 });

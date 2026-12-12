@@ -5,6 +5,7 @@ import { MathUtils, PerspectiveCamera, Vector3 } from "three";
 import { useGameStore } from "@/store/gameStore";
 import { GROUND_TOP } from "../world/layout";
 import { runtime } from "../runtime";
+import { bike } from "../player/bike";
 import { lookWorkshop } from "./lookInput";
 import { markReleased } from "./pointerLock";
 
@@ -108,7 +109,10 @@ export function GameCamera() {
     } else target.set(runtime.player.x, runtime.player.y + 0.55, runtime.player.z);
     // Layar portrait (HP) butuh kamera sedikit lebih jauh agar karakter tidak memenuhi layar.
     const aspect = camera instanceof PerspectiveCamera ? camera.aspect : 1.6;
-    const distance = runtime.distance * MathUtils.clamp(1.45 - aspect * 0.6, 1, 1.2);
+    // Beri ruang agar kedua roda terbaca. Jarak tambahan ikut uji dinding
+    // dan interpolasi kamera yang sama, bukan menggeser kamera seusai raycast.
+    const distance = runtime.distance * MathUtils.clamp(1.45 - aspect * 0.6, 1, 1.2) +
+      (bike.active ? 1 : 0);
     const horizontal = distance * Math.cos(runtime.pitch);
     desired.set(
       target.x + Math.sin(runtime.yaw) * horizontal,

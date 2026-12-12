@@ -1,12 +1,40 @@
 import {
   MeshBasicMaterial,
   MeshLambertMaterial,
+  ShaderChunk,
   type Group,
   type Material,
   type Mesh,
   type MeshStandardMaterial,
 } from "three";
 import type { RenderProfile } from "./renderProfile";
+
+// Three r186 memanggil BRDF setiap lentera walaupun kontribusinya nol.
+// Pertahankan shader asli (termasuk shadow) di dalam radius, lewatkan
+// perhitungan hanya di luar jangkauan. Bila pola Three berubah, no-op.
+const rangedLights = ShaderChunk.lights_fragment_begin.replace(
+  /(getPointLightInfo\(\s*pointLight,\s*geometryPosition,\s*directLight\s*\);[\s\S]*?RE_Direct\(\s*directLight,[^;]*?\);)/,
+  `{
+    vec3 omLightOffset = pointLight.position - geometryPosition;
+    if (pointLight.distance <= 0.0 || dot(omLightOffset, omLightOffset) < pointLight.distance * pointLight.distance) {
+      $1
+    }
+  }`,
+);
+const prepared = new WeakSet<MeshStandardMaterial>();
+
+function prepareLights(material: MeshStandardMaterial) {
+  if (prepared.has(material) || rangedLights === ShaderChunk.lights_fragment_begin) return;
+  prepared.add(material);
+  const compile = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  material.onBeforeCompile = function (shader, renderer) {
+    compile.call(this, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace("#include <lights_fragment_begin>", rangedLights);
+  };
+  material.customProgramCacheKey = () => key + "|omen-local-lights-v1";
+  material.needsUpdate = true;
+}
 
 // SwiftShader/llvmpipe mengeksekusi shader di CPU. Perkirakan pencahayaan
 // senja dan semburat lentera sekali per vertex, bukan BRDF per lampu/piksel.
@@ -67,13 +95,15 @@ function affordableMaterial(source: MeshStandardMaterial, profile: RenderProfile
  * tetap memiliki shader sendiri. Preset bisa diganti tanpa memuat ulang aset.
  */
 export function applyMaterialBudget(root: Group, profile: RenderProfile) {
-  if (profile === "full") return;
   const cache = new Map<MeshStandardMaterial, Material>();
   const originals = new Map<Mesh, MeshStandardMaterial>();
   root.traverse((node) => {
     const mesh = node as Mesh;
     const material = mesh.material as MeshStandardMaterial;
     if (!mesh.isMesh || !material?.isMeshStandardMaterial || material.transparent) return;
+    // Sekali per bahan, sebelum pemasangan atlas dan pembuatan salinan hemat.
+    prepareLights(material);
+    if (profile === "full") return;
     // Pertahankan pantulan pada logam/glossy jarak dekat untuk GPU normal.
     if (profile === "light" && (material.metalness > 0.2 || material.roughness < 0.5)) return;
     const replacement = cache.get(material) ?? affordableMaterial(material, profile);

@@ -22,7 +22,8 @@ import { beachMaxX, BeachWalk, canStand, deckHeight, nearby, shore, stationFor, 
 import { spotIds, spots } from "./spots";
 import type { LiveFishing } from "./fishing/pose";
 import { Tide } from "./Tide";
-import { boatDeck, boatLanding, boatSeatZ, type BoatMode, type SeaBoat } from "./seaBoat";
+import { boatLanding, type BoatMode, type BoatTransfer, type SeaBoat } from "./seaBoat";
+import { crossDeck } from "./boatTransfer";
 import { buildBoatLanding, buildFishingBoat } from "./boatArt";
 import { SeatedOars } from "./SeatedOars";
 import { Oars } from "./Oars";
@@ -43,7 +44,7 @@ type StageProps = {
   walk: BeachWalk;
   boat: SeaBoat;
   aboard: boolean;
-  onBoatUpdate: (mode: BoatMode, ready: boolean) => void;
+  onBoatUpdate: (mode: BoatMode, ready: boolean, transfer?: BoatTransfer) => void;
   paused: boolean;
   onPick: (id: Station) => void;
   onChange: (near: Station | null, target: Station | null, seated: boolean) => void;
@@ -332,6 +333,8 @@ function follow(camera: Camera, framing: Framing, view: View, walk: BeachWalk, l
   }
 }
 
+const bowSteps = [.745,.415,.135], sternSteps = [.4,.73];
+
 function CameraAndWalk({ walk, boat, aboard, onBoatUpdate, onChange, onArrive, reduced, live, inspection, low, weather, tuning }:
   StageProps & { reduced: boolean; low: boolean }) {
   const actor = useRef<Group>(null);
@@ -339,7 +342,7 @@ function CameraAndWalk({ walk, boat, aboard, onBoatUpdate, onChange, onArrive, r
   const groundShadow = useRef<Mesh>(null);
   const boatCamera = useRef({ y: 0,heading: 0,zoom: 0,detail:0,active: false,board: 0,leave: false });
   const stride = useRef(0);
-  const boatFrame = useMemo(()=>({ seat:new Vector3(), stern:new Vector3(), rotation:new Euler(0,0,0,"YXZ") }),[]);
+  const boatFrame = useMemo(()=>({ foot:new Vector3(), rotation:new Euler(0,0,0,"YXZ") }),[]);
   const camera = useThree(state => state.camera);
   const size = useThree(state => state.size);
   const last = useRef({ near: null as Station | null, target: null as Station | null, seated: false });
@@ -366,11 +369,17 @@ function CameraAndWalk({ walk, boat, aboard, onBoatUpdate, onChange, onArrive, r
         v.detail = 0;
         v.active = true;
       }
-      v.board = MathUtils.clamp(v.board+step*(v.leave ? -1.12 : .82),0,1);
+      const previous = v.board;
+      const speed = v.leave ? -.51 : boat.bowIn ? .59 : .82;
+      v.board = MathUtils.clamp(v.board+step*speed,0,1);
+      if (previous<1 && v.board===1 && boat.turningOut) onBoatUpdate("driving",false,"turning");
       const wasBoarding=boat.boarding;
       const report = v.board >= 1 && !v.leave ? boat.step(step,walk.keys) : null;
       if (wasBoarding && !boat.boarding) onBoatUpdate(boat.mode,boat.ready);
-      if (report === "dock" && !reduced) v.leave=true;
+      if (report === "dock" && !reduced) {
+        v.leave=true;
+        onBoatUpdate("returning",false,"landing");
+      }
       if ((report === "dock" && reduced) || (v.leave && v.board === 0)) {
         v.leave=false;
         boat.seated(false);
@@ -378,25 +387,23 @@ function CameraAndWalk({ walk, boat, aboard, onBoatUpdate, onChange, onArrive, r
         onBoatUpdate("ashore",false);
       } else {
         if (report === "depth") onBoatUpdate(boat.mode,boat.ready);
-        // Follow the gangway in two steps: lead foot onto the stern, then
-        // two short planks toward the bench, before lowering into the seat.
-        const { seat,stern,rotation } = boatFrame;
+        // The first embarkation uses the open stern. On return the bow
+        // touches the pier, so Omen steps over the raised foredeck instead.
+        const { foot,rotation } = boatFrame;
+        const pose = crossDeck(v.board,boat.bowIn,v.leave);
         rotation.set(boat.pitch,boat.heading,boat.roll,"YXZ");
-        stern.set(0,boatDeck,1.48).applyEuler(rotation);
-        seat.set(0,boatDeck,boatSeatZ).applyEuler(rotation);
-        const stepOn = MathUtils.smoothstep(v.board,0,.43);
-        const cross = MathUtils.smoothstep(v.board,.34,.87);
-        const toeLift = Math.sin(stepOn*Math.PI)*.12;
-        const sits = v.board >= .80;
-        boat.seated(sits);
-        walk.boardingAnimation(v.board < .80 && v.board > 0);
+        foot.set(pose.x,pose.y,pose.z).applyEuler(rotation);
+        const stepOn = pose.onHull;
+        boat.seated(pose.sits);
+        walk.boardingAnimation(pose.walking);
         actor.current.position.set(
-          MathUtils.lerp(walk.x,boat.x+MathUtils.lerp(stern.x,seat.x,cross),stepOn),
-          MathUtils.lerp(deckHeight(walk.x,walk.z),boat.height+MathUtils.lerp(stern.y,seat.y,cross),stepOn)+toeLift,
-          MathUtils.lerp(walk.z,boat.z+MathUtils.lerp(stern.z,seat.z,cross),stepOn));
-        // The rig faces +Z, opposite the hull's convention. The
-        // half-turn around Y reverses both local roll/pitch signs.
-        actor.current.rotation.set(-boat.pitch*stepOn,boat.heading+Math.PI,-boat.roll*stepOn,"YXZ");
+          MathUtils.lerp(walk.x,boat.x+foot.x,stepOn),
+          MathUtils.lerp(deckHeight(walk.x,walk.z),boat.height+foot.y,stepOn)+pose.lift,
+          MathUtils.lerp(walk.z,boat.z+foot.z,stepOn));
+        const contact = boat.bowIn ? bowSteps : sternSteps;
+        if (v.board!==previous && contact.some(t => (previous<t && t<=v.board) || (previous>t && t>=v.board))) sfx("step-wood");
+        // The rig faces +Z, opposite the hull's convention.
+        actor.current.rotation.set(-boat.pitch*stepOn,boat.heading+Math.PI+pose.yaw,-boat.roll*stepOn,"YXZ");
         marker.current.visible = false;
         const ease = reduced ? 1 : 1-Math.exp(-6.4*step);
         const turn = boat.heading-v.heading;
@@ -407,7 +414,22 @@ function CameraAndWalk({ walk, boat, aboard, onBoatUpdate, onChange, onArrive, r
         const phase=live?.current.phase;
         const closeup=phase==="baiting" ? 1 : phase==="ready" ? .32 : phase==="caught" ? .46 : 0;
         v.detail += ((reduced ? 0 : closeup)-v.detail)*ease;
-        const orbit = boatOrbit(boat,v.heading + (1-stepOn)*.42,walk,offset.portrait,v.zoom,v.y,v.detail);
+        const orbit = boatOrbit(boat,v.heading + (boat.bowIn ? 0 : (1-stepOn)*.42),walk,offset.portrait,v.zoom,v.y,v.detail);
+        if (boat.bowIn && v.board<1) {
+          // Frame the footfall from the side. Hand back exactly the walking
+          // lens and yaw at the end, without a cut or a snap to open water.
+          const t=1-v.board, shoreView=MathUtils.smoothstep(t,.59,1);
+          const side=Math.sin(t*Math.PI);
+          const delta=Math.PI-orbit.yaw;
+          orbit.yaw+=Math.atan2(Math.sin(delta),Math.cos(delta))*MathUtils.smoothstep(t,0,1)+side*(1.07-.28*offset.portrait);
+          const radius=MathUtils.lerp(Math.hypot(orbit.x-boat.x,orbit.z-boat.z),offset.z,shoreView)-1.12*side;
+          const focus=MathUtils.smoothstep(t,.16,.91);
+          orbit.x=boat.x+radius*Math.sin(orbit.yaw);
+          orbit.z=MathUtils.lerp(boat.z,walk.z,focus)+radius*Math.cos(orbit.yaw);
+          orbit.y=MathUtils.lerp(orbit.y,offset.height,shoreView)-.25*side;
+          orbit.pitch=MathUtils.lerp(orbit.pitch,offset.pitch,shoreView);
+          orbit.fov=MathUtils.lerp(orbit.fov,offset.fov,shoreView);
+        }
         camera.position.set(orbit.x,orbit.y,orbit.z);
         camera.rotation.set(-orbit.pitch,orbit.yaw,0,"YXZ");
         if(camera instanceof PerspectiveCamera && Math.abs(camera.fov-orbit.fov)>.01){
@@ -419,7 +441,8 @@ function CameraAndWalk({ walk, boat, aboard, onBoatUpdate, onChange, onArrive, r
     if (boatCamera.current.active) {
       boatCamera.current.active = false;
       view.current.x = walk.x; view.current.z = walk.z;
-      view.current.yaw = 0;
+      view.current.yaw = walk.yaw;
+      view.current.pitch = offset.pitch;
     }
     if (inspection) {
       const close = inspection === "merchant";

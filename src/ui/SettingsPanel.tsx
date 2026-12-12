@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { useGameStore } from "@/store/gameStore";
-import { useSettings, type Preset } from "@/store/settingsStore";
+import { defaultMobileHud, useSettings, type Preset } from "@/store/settingsStore";
 import { crystals } from "@/game/config";
 import { enableAudioFromGesture, muteAudio } from "@/game/audio/AudioHelper";
 import { sfx } from "@/game/audio/sound";
@@ -14,6 +14,7 @@ const tabs = [
   { id: "graphics", label: "Grafis" },
   { id: "audio", label: "Suara" },
   { id: "controls", label: "Kontrol" },
+  { id: "hud", label: "HUD HP" },
   { id: "crystals", label: "Kristal" },
 ] as const;
 type Tab = (typeof tabs)[number]["id"];
@@ -35,10 +36,11 @@ function GraphicsTab() {
         ]}
         onChange={(preset) => applyPreset(preset)}
       />
+      <p className="settings-note">Preset Tinggi memuat detail permukaan 4K di desktop yang mendukung. Di HP, tekstur lebih kecil agar tidak memenuhi memori.</p>
       <p className="settings-note render-software-note"><strong>Browser merender 3D lewat CPU.</strong> Preset Ringan memakai jalur yang lebih hemat. Jika masih tersendat, akselerasi grafis browser bisa membantu.</p>
       {g.preset === "custom" && <p className="settings-note">Kustom: ada opsi yang diubah manual. Pilih preset untuk mengembalikan.</p>}
       <Slider
-        label="Resolusi render"
+        label="Batas resolusi render"
         value={g.resolution}
         min={0.5}
         max={1}
@@ -46,6 +48,8 @@ function GraphicsTab() {
         format={percent}
         onChange={(resolution) => setGraphics({ resolution })}
       />
+      <Switch label="Prioritaskan tekstur 4K" hint="Khusus desktop. Berguna jika browser menyamarkan kemampuan GPU. Tidak berlaku di Ringan." checked={g.prefer4k} onChange={(prefer4k) => setGraphics({ prefer4k })} />
+      <Switch label="Resolusi adaptif" hint="Turunkan resolusi saat tersendat, lalu pulihkan hingga batas di atas." checked={g.adaptive} onChange={(adaptive) => setGraphics({ adaptive })} />
       <Switch label="Bloom" hint="Cahaya lentera & neon berpendar" checked={g.bloom} onChange={(bloom) => setGraphics({ bloom })} />
       <Switch label="Bayangan matahari" checked={g.shadows} onChange={(shadows) => setGraphics({ shadows })} />
       <Switch label="Ambient occlusion" hint="Bayangan kontak; paling berat" checked={g.ao} onChange={(ao) => setGraphics({ ao })} />
@@ -83,10 +87,10 @@ function AudioTab() {
 }
 
 const bindings = [
-  ["W A S D", "Jalan"],
-  ["Shift", "Lari"],
-  ["Space", "Lompat"],
-  ["E", "Aksi / berdiri"],
+  ["W A S D", "Jalan / berkendara"],
+  ["Shift", "Lari / gas cepat"],
+  ["Space", "Lompat / rem motor"],
+  ["E", "Aksi / berdiri / naik-turun motor"],
   ["M atau Alt", "Kunci / lepas kursor"],
   ["Tab", "Peta Workshop"],
   ["G", "Arcade Senja"],
@@ -123,6 +127,39 @@ function ControlsTab() {
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+function MobileHudTab() {
+  const hud = useSettings((s) => s.mobileHud);
+  const setHud = useSettings((s) => s.setMobileHud);
+  const preview = {
+    "--hud-size": hud.size,
+    "--hud-opacity": hud.opacity,
+    "--hud-move-lift": `${hud.moveLift * .42}px`,
+    "--hud-action-lift": `${hud.actionLift * .42}px`,
+  } as CSSProperties;
+  return (
+    <div className="settings-group mobile-hud-settings">
+      <p className="settings-note">Atur posisi dan ukuran kontrol sentuh khusus Workshop. Perubahan tersimpan di perangkat ini.</p>
+      <div className="mobile-hud-preview" style={preview} data-stick-side={hud.hand} aria-label="Pratinjau tata letak kontrol">
+        <span className="hud-preview-camera" aria-hidden="true" />
+        {hud.minimap && <span className="hud-preview-map">Peta</span>}
+        <span className="hud-preview-move">Gerak</span>
+        <span className="hud-preview-actions"><span>Aksi</span><span>Kamera</span></span>
+      </div>
+      <Segmented label="Sisi joystick" value={hud.hand} options={[
+        { value: "left", label: "Kiri" }, { value: "right", label: "Kanan" },
+      ]} onChange={(hand) => setHud({ hand })} />
+      <Slider label="Ukuran kontrol" value={hud.size} min={.9} max={1.25} step={.05} format={percent} onChange={(size) => setHud({ size })} />
+      <Slider label="Opasitas kontrol" value={hud.opacity} min={.45} max={1} step={.05} format={percent} onChange={(opacity) => setHud({ opacity })} />
+      <Slider label="Tinggi joystick" value={hud.moveLift} min={0} max={52} step={4} format={(v) => `${v} px`} onChange={(moveLift) => setHud({ moveLift })} />
+      <Slider label="Tinggi tombol aksi" value={hud.actionLift} min={0} max={52} step={4} format={(v) => `${v} px`} onChange={(actionLift) => setHud({ actionLift })} />
+      <Switch label="Minimap di HP" hint="Ditampilkan saat bermain dalam orientasi tegak" checked={hud.minimap} onChange={(minimap) => setHud({ minimap })} />
+      <div className="settings-actions">
+        <button type="button" className="pill-button ghost" onClick={() => setHud(defaultMobileHud)}>Reset HUD HP</button>
+      </div>
     </div>
   );
 }
@@ -188,6 +225,7 @@ export function SettingsPanel() {
         {tab === "graphics" && <GraphicsTab />}
         {tab === "audio" && <AudioTab />}
         {tab === "controls" && <ControlsTab />}
+        {tab === "hud" && <MobileHudTab />}
         {tab === "crystals" && <CrystalsTab />}
       </div>
     </Dialog>

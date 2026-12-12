@@ -1,3 +1,4 @@
+import { bike } from "./bike";
 import { useEffect, useRef } from "react";
 import { useGameStore } from "@/store/gameStore";
 import { requestJump, runtime } from "../runtime";
@@ -68,7 +69,7 @@ export function useController() {
         // Satu permintaan per tekan; menahan Space tidak melompat otomatis.
         if (!event.repeat && !keys.current.has(code)) requestJump();
         keys.current.add(code);
-      } else if (code === "KeyE" && !event.repeat && (state.nearest || state.seated)) {
+      } else if (code === "KeyE" && !event.repeat && (bike.active || state.nearest || state.seated)) {
         interact(state.nearest);
         keys.current.clear();
       } else keys.current.add(code);
@@ -81,6 +82,7 @@ export function useController() {
     const clear = () => {
       keys.current.clear();
       runtime.mobile.x = runtime.mobile.y = 0;
+      bike.brake = false;
       runtime.mobile.sprint = false;
       runtime.jumpRequested = false;
     };

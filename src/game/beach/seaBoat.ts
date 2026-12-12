@@ -18,6 +18,7 @@ export function seaWidth(z: number) {
 }
 type Point = { x: number; z: number };
 type Keys = ReadonlySet<string>;
+export type BoatTransfer = "turning" | "landing";
 export type BoatMode = "ashore" | "driving" | "anchored" | "returning";
 const angle = (value: number) => Math.atan2(Math.sin(value), Math.cos(value));
 const any = (keys: Keys, a: string, b: string) => Number(keys.has(a) || keys.has(b));
@@ -25,6 +26,36 @@ const any = (keys: Keys, a: string, b: string) => Number(keys.has(a) || keys.has
 export function canSail(x: number, z: number) {
   return Math.abs(x) <= seaWidth(z) && z >= boatLookout.minZ && z <= boatLookout.maxZ
     && Math.hypot(x - decorativeMooring.x, z - decorativeMooring.z) >= 2.85;
+}
+
+// Route through the open mouth before turning in. The last segment always
+// runs straight towards the landing (+Z), never backwards with a negative wake.
+export function returnCourse(start: Point) {
+  const path: Point[] = [];
+  const gate = { x: boatMooring.x, z: boatMooring.z-3.72 };
+  const add = (point: Point) => {
+    const from = path.at(-1) ?? start;
+    if (from.x!==point.x || from.z!==point.z) path.push(point);
+  };
+  if (Math.abs(start.x)>seaWidth(-35)) {
+    // Above z=-49 the bay narrows. Cross its width at constant depth first;
+    // in open water we can safely approach the mouth diagonally instead.
+    add({ x:gate.x, z:Math.max(start.z,-49) });
+  } else if (start.x !== gate.x || start.z>boatMooring.z-1.2) {
+    // Closest point on the inbound leg to the anchored jukung. Detour on
+    // the side we're already on, so even a tangent start moves away from it.
+    const dx=gate.x-start.x, dz=gate.z-start.z;
+    const mx=decorativeMooring.x-start.x, mz=decorativeMooring.z-start.z;
+    const t=MathUtils.clamp((mx*dx+mz*dz)/(dx*dx+dz*dz),0,1);
+    if (start.x<decorativeMooring.x+2.85 && Math.hypot(mx-dx*t,mz-dz*t)<3.15) {
+      const z = start.z<decorativeMooring.z ? -19.78 : -12.66;
+      add({ x:start.x,z });
+      add({ x:decorativeMooring.x+3.5,z });
+    }
+    add(gate);
+  }
+  add(boatMooring);
+  return path;
 }
 
 export class SeaBoat {
@@ -46,7 +77,10 @@ export class SeaBoat {
   sitting = false;
   boarding = false;
   reduced = false;
-  get wakeSpeed() { return this.mode === "returning" && this.path.length === 1 ? -this.speed : this.speed; }
+  // The moored hull keeps its real arrival orientation until the next trip.
+  bowIn = false;
+  turningOut = false;
+  get wakeSpeed() { return this.speed; }
   seated(ready: boolean) { this.sitting = ready; }
   private path: Point[] = [];
 
@@ -54,6 +88,7 @@ export class SeaBoat {
     if (this.mode !== "ashore") return false;
     this.mode = "driving";
     this.boarding = true;
+    this.turningOut = this.bowIn;
     return true;
   }
 
@@ -81,19 +116,31 @@ export class SeaBoat {
     this.mode = "returning";
     this.boarding = false;
     this.stop();
-    this.path = [];
-    // Stay outside the jukung's mooring circle on the way across the bay.
-    // The bow ends facing seaward so the stern is always safe to step off.
-    if (this.x < -4.5 && this.z > -20.5) {
-      this.path.push({ x: this.x, z: this.z < decorativeMooring.z ? -21.5 : boatMooring.z });
-    }
-    this.path.push({ x: boatMooring.x, z: Math.min(this.path.at(-1)?.z ?? this.z, -15.7) }, boatMooring);
+    this.turningOut = false;
+    this.ready = false;
+    this.path = returnCourse(this);
     return true;
+  }
+
+  // Rotate using opposing strokes at a waypoint, then pull along the keel.
+  // Decelerating the last few degrees avoids snapping into a straight line.
+  private align(goal: number, dt: number) {
+    const turn = angle(goal-this.heading);
+    if (Math.abs(turn)<.00001) { this.heading=goal; return true; }
+    const rate = Math.min(2.23,.16+6*Math.abs(turn));
+    this.heading = angle(this.heading + MathUtils.clamp(turn,-rate*dt,rate*dt));
+    stepRowRig(this.row,dt,0,MathUtils.clamp(turn*1.8,-1,1));
+    return false;
   }
 
   step(raw: number, keys: Keys) {
     const dt = MathUtils.clamp(raw, 0, .08);
     const wasReady = this.ready;
+    if (this.turningOut) {
+      if (!this.reduced && !this.align(0,dt)) return null;
+      this.heading = 0;
+      this.turningOut = this.bowIn = false;
+    }
     this.boarding = false;
     if (this.mode === "driving") {
       const up = any(keys, "KeyW", "ArrowUp") || this.touch.has("KeyW");
@@ -119,23 +166,30 @@ export class SeaBoat {
       if (target) {
         const dx = target.x-this.x, dz = target.z-this.z;
         const d = Math.hypot(dx,dz);
-        const backingIn = this.path.length === 1;
-        const goal = backingIn ? 0 : d > .045 ? Math.atan2(-dx,-dz) : this.heading;
-        const turn = angle(goal-this.heading);
-        stepRowRig(this.row,dt,d > .06 ? (backingIn ? -.45 : .86) : 0,MathUtils.clamp(turn,-.9,.9),false);
-        this.heading = angle(this.heading + MathUtils.clamp(turn,-dt*2.22,dt*2.22));
-        this.speed = MathUtils.damp(this.speed, Math.abs(turn) < (backingIn ? .29 : .92) && d > .045 ? Math.min(6.55, 1.85+2.1*d) : 0, 4, dt);
-        if (d > .045) {
-          const stride = Math.min(d, this.speed*dt);
-          const x = this.x + (dx/d)*stride, z = this.z + (dz/d)*stride;
-          if (canSail(x,z)) { this.x = x; this.z = z; }
-        } else if (this.path.length > 1 || Math.abs(turn) < .03) {
-          this.x = target.x; this.z = target.z;
-          this.path.shift();
+        const final = this.path.length===1;
+        const goal = final ? Math.PI : Math.atan2(-dx,-dz);
+        if (this.align(goal,dt)) {
+          // Shorter, softer strokes close to the dock, then glide the last
+          // few centimetres. No sideways interpolation while turning.
+          const stroke = final ? MathUtils.smoothstep(d,.24,2.45) : MathUtils.smoothstep(d,.08,1.6);
+          stepRowRig(this.row,dt,.88*stroke,0);
+          const pull = .93+.07*Math.abs(this.row.pull);
+          const pace = Math.min(6.45*pull,Math.sqrt((final ? 4.3 : 10.8)*d));
+          this.speed = MathUtils.damp(this.speed,pace,final ? 6.7 : 5.2,dt);
+          const stride = Math.min(d,this.speed*dt);
+          if (stride>=d) {
+            this.x = target.x; this.z = target.z;
+            this.path.shift();
+            this.speed = 0;
+          } else if (stride>0) {
+            this.x += dx/d*stride;
+            this.z += dz/d*stride;
+          }
         }
       } else {
         this.mode = "ashore";
-        this.heading = 0;
+        this.bowIn = true;
+        this.heading = Math.PI;
         this.stop();
         this.ready = false;
         this.sitting = false;
@@ -149,7 +203,7 @@ export class SeaBoat {
   sea(raw: number, wind: number, weather: WeatherMode, reduced: boolean) {
     this.reduced = reduced;
     const dt = Math.min(.09,raw);
-    if (this.mode === "ashore" || this.mode === "anchored" || this.boarding)
+    if (this.mode === "ashore" || this.mode === "anchored" || (this.boarding && !this.sitting))
       stepRowRig(this.row,dt,0,0,true);
     this.wind = MathUtils.damp(this.wind,windAmount(wind),1.6,dt);
     this.cover = MathUtils.damp(this.cover,weatherAmount(weather),1.6,dt);

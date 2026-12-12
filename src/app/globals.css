@@ -1812,3 +1812,120 @@ body {
 @media (max-width:350px) {
   .game-shell .location small { display:none; }
 }
+
+/* Workshop touch HUD variables are kept out of the 3D render loop. */
+.game-shell .mobile-controls { grid-template-areas:"move action"; }
+.game-shell .mobile-controls[data-stick-side="right"] { grid-template-areas:"action move"; }
+.game-shell .mobile-move-bank {
+  grid-area:move;
+  margin-bottom:clamp(0px,var(--hud-move-lift,0px),10dvh);
+}
+.game-shell .mobile-action-bank {
+  grid-area:action;
+  margin-bottom:clamp(0px,var(--hud-action-lift,0px),10dvh);
+}
+.game-shell .mobile-controls :is(.mobile-move-bank,.mobile-action-bank) { opacity:var(--hud-opacity,.95); }
+.game-shell .mobile-controls .joystick {
+  width:calc(clamp(76px,22vw,105px) * var(--hud-size,1));
+  height:calc(clamp(76px,22vw,105px) * var(--hud-size,1));
+}
+.game-shell .mobile-controls button {
+  min-height:max(44px,calc(46px * var(--hud-size,1)));
+  min-width:max(48px,calc(58px * var(--hud-size,1)));
+  padding-inline:clamp(6px,1.9vw,12px);
+  font-size:calc(12px * var(--hud-size,1));
+}
+.game-shell .mobile-controls .touch-look {
+  min-height:max(44px,calc(56px * var(--hud-size,1)));
+  font-size:calc(11px * var(--hud-size,1));
+}
+@media (any-pointer: coarse) and (max-height:510px) {
+  .game-shell .mobile-controls .joystick {
+    width:calc(75px * min(1.12,var(--hud-size,1)));
+    height:calc(75px * min(1.12,var(--hud-size,1)));
+  }
+  .game-shell .mobile-controls .touch-look {
+    min-height:max(44px,calc(47px * min(1.1,var(--hud-size,1))));
+  }
+}
+@media (any-pointer: coarse), (max-width:600px) {
+  .game-shell .minimap-slot[data-mobile-minimap="false"] { display:none; }
+  .game-shell .minimap-slot[data-mobile-minimap="true"] .minimap-hint kbd { display:none; }
+}
+@media (min-height:511px) and (max-width:900px) {
+  .game-shell .minimap-slot[data-mobile-minimap="true"] { display:block; }
+}
+
+.mobile-hud-preview {
+  display:grid;
+  position:relative;
+  min-height:110px;
+  grid-template-columns:1fr 1fr;
+  grid-template-areas:"move action";
+  align-items:end;
+  margin:0 0 5px;
+  padding:12px 18px;
+  isolation:isolate;
+  overflow:hidden;
+  border:1px solid #ae7c9866;
+  border-radius:14px;
+  background:linear-gradient(168deg,#34365a,#69384c 58%,#241a36 59%);
+  color:#ffe7d2;
+  font:650 11px var(--sans);
+}
+.mobile-hud-preview[data-stick-side="right"] { grid-template-areas:"action move"; }
+.hud-preview-move, .hud-preview-actions { opacity:var(--hud-opacity); }
+.hud-preview-move, .hud-preview-actions span, .hud-preview-map {
+  display:grid;
+  place-items:center;
+  border:1px solid #e5bfce99;
+  background:#1e142b;
+}
+.hud-preview-move {
+  grid-area:move;
+  justify-self:start;
+  width:calc(41px * var(--hud-size));
+  aspect-ratio:1;
+  border-radius:50%;
+  margin-bottom:var(--hud-move-lift);
+}
+.hud-preview-actions {
+  grid-area:action;
+  justify-self:end;
+  display:grid;
+  gap:3px;
+  margin-bottom:var(--hud-action-lift);
+}
+.hud-preview-actions span { border-radius:5px; width:calc(52px * var(--hud-size)); min-height:calc(18px * var(--hud-size)); }
+.mobile-hud-preview[data-stick-side="right"] .hud-preview-move { justify-self:end; }
+.mobile-hud-preview[data-stick-side="right"] .hud-preview-actions { justify-self:start; }
+.hud-preview-map { position:absolute; inset:9px 10px auto auto; height:28px; width:41px; border-radius:6px; }
+.hud-preview-camera { position:absolute; inset:45% auto auto 50%; width:8px; height:8px; border-radius:50%; border:1px solid #f9d1a980; }
+.mobile-hud-settings .settings-note { margin-top:0; }
+@media (max-width:360px) { .tabs button { font-size:11px; padding-inline:5px; } }
+
+.game-shell .mobile-action-caption {
+  justify-self:stretch;
+  min-width:0;
+  max-width:100%;
+  padding:2px 7px;
+  overflow:hidden;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+  text-align:center;
+  border-radius:8px;
+  color:#fff1e4;
+  background:#1e142be8;
+  font:650 10px var(--sans);
+}
+@media (any-pointer: coarse), (max-width:600px) {
+  .game-shell.phase-playing .interaction-prompt { display:none; }
+  .game-shell.phase-playing .toast {
+    bottom:calc(244px + env(safe-area-inset-bottom));
+    width:max-content; max-width:calc(100% - 20px);
+    white-space:normal; text-align:center;
+  }
+}
+@media (max-height:510px) {
+  .game-shell.phase-playing:has(.mobile-controls) .toast { bottom:calc(min(190px,45dvh) + env(safe-area-inset-bottom)); }
+}

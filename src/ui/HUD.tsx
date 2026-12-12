@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useProgress } from "@react-three/drei";
 import { useGameStore } from "@/store/gameStore";
 import { useSettings } from "@/store/settingsStore";
@@ -7,6 +7,7 @@ import { introShots } from "@/game/camera/IntroCamera";
 import { enableAudioFromGesture, muteAudio } from "@/game/audio/AudioHelper";
 import { togglePointerLock } from "@/game/camera/pointerLock";
 import { interact } from "@/game/interaction/actions";
+import { bike, useBike } from "@/game/player/bike";
 import { fps } from "@/game/fps";
 import { runtime } from "@/game/runtime";
 import { Icon } from "./Icon";
@@ -43,11 +44,13 @@ function usePolled<T>(read: () => T, interval: number) {
 }
 
 const readArea = () => areaName(runtime.player.x, runtime.player.y, runtime.player.z);
+const readSpeed = () => Math.round(Math.abs(bike.speed) * 3.6);
 const readFps = () => Math.round(fps.value);
 
 function LocationWidget() {
   const area = usePolled(readArea, 300);
   const showFps = useSettings((s) => s.graphics.showFps);
+  const riding = useBike();
   return (
     <div className="widget-tl">
       <div className="widget chip location">
@@ -58,8 +61,16 @@ function LocationWidget() {
         </span>
       </div>
       {showFps && <FpsChip />}
+      {riding && <SpeedChip />}
     </div>
   );
+}
+
+function SpeedChip() {
+  const speed = usePolled(readSpeed, 180);
+  return <div className="widget chip fps" aria-label={`Kecepatan motor ${speed} kilometer per jam`}>
+    {speed} <small>km/j</small>
+  </div>;
 }
 
 function FpsChip() {
@@ -132,6 +143,14 @@ const keys = [
   ["E", "Aksi"],
 ] as const;
 
+const compactMapQuery = "(any-pointer: coarse), (max-width: 900px)";
+const compactMap = () => window.matchMedia(compactMapQuery).matches;
+function watchCompactMap(change: () => void) {
+  const media = window.matchMedia(compactMapQuery);
+  media.addEventListener("change", change);
+  return () => media.removeEventListener("change", change);
+}
+
 export function HUD() {
   const { active: loadingAssets } = useProgress();
   const phase = useGameStore((s) => s.phase);
@@ -142,6 +161,9 @@ export function HUD() {
   const locked = useGameStore((s) => s.pointerLocked);
   const found = useGameStore((s) => s.found);
   const step = useGameStore((s) => s.introStep);
+  const riding = useBike();
+  const compact = useSyncExternalStore(watchCompactMap, compactMap, () => false);
+  const mobileMinimap = useSettings((s) => s.mobileHud.minimap);
   if (phase === "loading" || (phase === "ready" && loadingAssets)) return null;
   const state = useGameStore.getState;
   const spot = spots.find((item) => item.id === nearest);
@@ -166,9 +188,11 @@ export function HUD() {
         {phase === "playing" && (
           <>
             <CrystalCounter />
-            <div className="minimap-slot">
-              <MiniMap />
-            </div>
+            {(!compact || mobileMinimap) && (
+              <div className="minimap-slot" data-mobile-minimap={mobileMinimap}>
+                <MiniMap width={compact ? 100 : undefined} />
+              </div>
+            )}
           </>
         )}
       </div>
@@ -183,7 +207,7 @@ export function HUD() {
             </h1>
             <p>
               Rumah, garasi, dan halaman Omen terbuka untuk dijelajahi. Duduk di
-              sofa, nyalakan radio, cari kristal, atau pilih permainan di Arcade Senja.
+              sofa, jelajahi halaman dengan motor, atau pilih permainan di Arcade Senja.
             </p>
             <div className="hero-actions">
               <button className="cta" onClick={enter}>
@@ -240,7 +264,13 @@ export function HUD() {
           )}
           <Toast />
           <div className="interaction-prompt" aria-live="polite">
-            {seated ? (
+            {riding ? (
+              <button onClick={() => interact(null)}>
+                <kbd>E</kbd>
+                <span><small>Berhenti untuk turun</small>Turun dari motor</span>
+                <Icon name="arrow" />
+              </button>
+            ) : seated ? (
               <button onClick={() => interact(null)}>
                 <kbd>E</kbd>
                 <span>
@@ -267,7 +297,7 @@ export function HUD() {
             )}
           </div>
           <div className="controls-guide">
-            {keys.map(([key, label]) => (
+            {(riding ? [["W / S", "Gas / mundur"], ["A / D", "Belok"], ["Space", "Rem"], ["E", "Turun"]] : keys).map(([key, label]) => (
               <span key={key}>
                 <kbd>{key}</kbd> {label}
               </span>

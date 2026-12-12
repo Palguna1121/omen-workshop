@@ -6,16 +6,16 @@ export const SUN_VISUAL = new Vector3(-0.82, 0.045, -0.57).normalize();
 export const SUN_LIGHT = new Vector3(-0.72, 0.42, -0.55).normalize();
 
 export const sky = {
-  zenith: "#1f1747",
-  upper: "#5b3488",
-  horizon: "#d86a8a",
-  horizonSun: "#ff9548",
+  zenith: "#151d34",
+  upper: "#4e526c",
+  horizon: "#ab8795",
+  horizonSun: "#eaaa73",
   sun: "#ffc27a",
-  cloudLit: "#ff9f78",
-  cloudDark: "#4a2c63",
+  cloudLit: "#ebaa8c",
+  cloudDark: "#2f344c",
 };
 
-export const FOG = "#a0587e";
+export const FOG = "#917f91";
 export const SEA_LEVEL = -28;
 
 // Pusat plot yang bisa dijelajahi (rumah, garasi, halaman).

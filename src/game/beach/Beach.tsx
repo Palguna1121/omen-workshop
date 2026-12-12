@@ -11,7 +11,7 @@ import { BeachScene } from "./BeachScene";
 import { BeachFps } from "./BeachFps";
 import { BeachStick, FishingLook, Recenter, useTouchLook } from "./TouchControls";
 import { BoatControls } from "./BoatControls";
-import { bluewaterZ, SeaBoat, type BoatMode } from "./seaBoat";
+import { bluewaterZ, SeaBoat, type BoatMode, type BoatTransfer } from "./seaBoat";
 import { BeachWalk, destinations, nearby, stationFor, spotFor, type Station } from "./navigation";
 import { spots, type SpotId } from "./spots";
 import { defaultFishingPose } from "./fishing/pose";
@@ -50,8 +50,9 @@ function Mark({ spot }: { spot: Station }) {
 export default function Beach({ onExit, audioEnabled = false }: { onExit: () => void; audioEnabled?: boolean }) {
   const [walk] = useState(() => new BeachWalk());
   const [boat] = useState(() => new SeaBoat());
-  const [water, setWater] = useState<{mode: BoatMode; ready: boolean; boarding?: boolean}>({mode:"ashore",ready:false});
-  const onBoatUpdate = useCallback((mode: BoatMode, ready: boolean) => setWater({mode,ready}), []);
+  const [water, setWater] = useState<{mode: BoatMode; ready: boolean; boarding?: boolean; transfer?: BoatTransfer}>({mode:"ashore",ready:false});
+  const onBoatUpdate = useCallback((mode: BoatMode, ready: boolean, transfer?:BoatTransfer) =>
+    setWater({mode,ready,transfer,boarding:transfer==="turning"}), []);
   const aboard = water.mode !== "ashore";
   const [weather, setWeather] = useState(readWeather);
   const [tuning, setTuning] = useState(readBeachSettings);
@@ -93,7 +94,6 @@ export default function Beach({ onExit, audioEnabled = false }: { onExit: () => 
   const dock = useCallback(() => {
     if (!boat.returnToPier()) return;
     walk.stop();
-    walk.faceSea();
     setWater({mode:"returning",ready:false});
     sfx("click");
   },[boat,walk]);
@@ -235,7 +235,7 @@ export default function Beach({ onExit, audioEnabled = false }: { onExit: () => 
 
   return <>
     <main className={styles.beach} tabIndex={-1} aria-label="Pantai Bara" ref={root}
-      data-beach="" data-weather-mode={weather} data-wind={tuning.wind} data-beach-preset={profile.quality} data-locked={pointer.locked} data-beach-spot={currentSpot} data-boat-mode={water.mode} data-boat-boarding={Boolean(water.boarding)} data-boat-ready={water.ready} data-beach-paused={pauseOpen} data-beach-near={hud.near || ""} data-beach-seated={hud.seated} inert={Boolean(panel) && !inspection}>
+      data-beach="" data-weather-mode={weather} data-wind={tuning.wind} data-beach-preset={profile.quality} data-locked={pointer.locked} data-beach-spot={currentSpot} data-boat-mode={water.mode} data-boat-boarding={Boolean(water.boarding)} data-boat-transfer={water.transfer} data-boat-ready={water.ready} data-beach-paused={pauseOpen} data-beach-near={hud.near || ""} data-beach-seated={hud.seated} inert={Boolean(panel) && !inspection}>
       <div className={styles.world} {...look}>
         <BeachScene walk={walk} boat={boat} aboard={aboard} onBoatUpdate={onBoatUpdate} weather={weather} tuning={tuning} inspection={inspection} onThunder={thunderCue} paused={Boolean(panel && !stage && !inspection) || hidden || pauseOpen}
           live={stage ? live : undefined} locked={pointer.locked} onPick={choose} onChange={update} onArrive={arrive} />
@@ -263,7 +263,7 @@ export default function Beach({ onExit, audioEnabled = false }: { onExit: () => 
       </header>
       {!pointer.locked && <WeatherControl mode={weather} change={chooseWeather} tuning={tuning} tune={tune} />}
       {showFps && <BeachFps />}
-      {aboard ? <BoatControls walk={walk} boat={boat} boarding={Boolean(water.boarding)} mode={water.mode} ready={water.ready} fish={openOffshore} dock={dock} /> : <div className={styles.navigation}>
+      {aboard ? <BoatControls transfer={water.transfer} walk={walk} boat={boat} boarding={Boolean(water.boarding)} mode={water.mode} ready={water.ready} fish={openOffshore} dock={dock} /> : <div className={styles.navigation}>
         <BeachStick axes={walk.stick} mode="walk" />
         <Recenter walk={walk} />
         <div className={styles.hint} role="status">

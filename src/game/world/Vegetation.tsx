@@ -3,6 +3,8 @@ import type { Vec3 } from "../config";
 import { KitInstances, Wind, type KitItem } from "./Kit";
 import { BOUNDS, GARAGE, GROUND_TOP as G, HOUSE } from "./layout";
 import { Lamp, RattanLantern } from "./Lanterns";
+import { RainTree } from "./RainTree";
+import { Palms } from "./Palms";
 import { surface } from "./palette";
 import { terrainHeight } from "./Scenery";
 
@@ -78,6 +80,12 @@ const palmsShort: KitItem[] = [
   { position: [7.6, G, -7.9], rotation: 0.5 },
   { position: [-4, G, -8.1], rotation: 1.8 },
   { position: [11, G, 9.2], rotation: 2.6, scale: 0.85 },
+];
+
+const nearPalms = [
+  {items:palmsTall, shape:[.87,1.08,.87] as Vec3},
+  {items:palmsBend, shape:[1.06,.81,1.06] as Vec3},
+  {items:palmsShort, shape:[.73,.63,.73] as Vec3},
 ];
 
 const bananas: KitItem[] = [
@@ -190,10 +198,8 @@ export function Vegetation() {
   return (
     <group>
       <Wind />
-      <KitInstances name="tree_big" items={[{ position: TREE, rotation: TREE_ROT }]} sway={0.12} />
-      <KitInstances name="palm_tall" items={palmsTall} sway={0.25} />
-      <KitInstances name="palm_bend" items={palmsBend} sway={0.22} />
-      <KitInstances name="palm_short" items={palmsShort} sway={0.18} />
+      <RainTree position={TREE} rotation={TREE_ROT} />
+      <Palms groups={nearPalms} />
       <KitInstances name="tree_round" items={[{ position: [3.5, G, -8.4], rotation: 0.7 }]} sway={0.12} />
       <KitInstances name="tree_oak" items={[{ position: [-8.4, G, -8.3], rotation: 2.1 }]} sway={0.12} />
       <KitInstances name="banana" items={bananas} sway={0.14} />

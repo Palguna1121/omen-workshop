@@ -40,6 +40,7 @@ function make(
   canvas.height = height;
   draw(canvas.getContext("2d")!, width, height);
   texture = new CanvasTexture(canvas);
+  texture.name = key;
   texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = 4;
   texture.wrapS = texture.wrapT = repeat ? RepeatWrapping : ClampToEdgeWrapping;
@@ -79,7 +80,11 @@ export function pavingTexture() {
         const spots = Array.from({ length: 9 }, () => [grain() * (sw - 20) + 10, grain() * (rh - 20) + 10, 1 + grain() * 5]);
         // Sambungan kiri/kanan memakai keping dan bercak yang persis sama.
         for (let x = start; x > -sw; x -= w) {
-          g.fillStyle = color;
+          const tint = g.createLinearGradient(x,y,x+sw*.8,y+rh);
+          tint.addColorStop(0,color);
+          tint.addColorStop(.7,shade(base,-.012));
+          tint.addColorStop(1,shade(base,-.055));
+          g.fillStyle = tint;
           roundRect(g, x + 3, y + 3, sw - 6, rh - 6, 7);
           g.fill();
           g.fillStyle = "rgba(255,230,210,0.10)";
@@ -89,6 +94,15 @@ export function pavingTexture() {
           roundRect(g, x + 7, y + rh - 10, sw - 14, 5, 2);
           g.fill();
           g.fillStyle = "rgba(40,25,35,0.08)";
+          if ((j+3*r)%7===2) {
+            g.beginPath();
+            g.moveTo(x+sw*.43,y+3);
+            g.lineTo(x+sw*.46,y+rh*.126);
+            g.lineTo(x+sw*.39,y+rh*.23);
+            g.lineTo(x+sw*.415,y+rh*.37);
+            g.strokeStyle="rgba(44,31,32,.42)";
+            g.lineWidth=.75; g.stroke();
+          }
           for (const [dx, dy, radius] of spots) {
             g.beginPath();
             g.arc(x + dx, y + dy, radius, 0, Math.PI * 2);
@@ -109,6 +123,8 @@ export function plankTexture(tone: "warm" | "dark" = "warm") {
         ? ["#a8724a", "#9c6842", "#b37d51", "#94603c"]
         : ["#5e3b2a", "#553424", "#664230", "#4d2f22"];
     const count = 8;
+    // Seam positions also used by the physical relief generator.
+    const cuts = [.68,.245,.523,.78,.45,.851,.334,.593];
     const pw = w / count;
     for (let i = 0; i < count; i++) {
       const base = colors[Math.floor(rand() * colors.length)];
@@ -123,7 +139,32 @@ export function plankTexture(tone: "warm" | "dark" = "warm") {
         g.bezierCurveTo(x + 6, h * 0.3, x - 6, h * 0.6, x + 2, h);
         g.stroke();
       }
-      const cut = 22 + rand() * (h - 44);
+      // Fine quarter-sawn growth rings and a few darker mineral streaks.
+      g.save();
+      g.beginPath();
+      g.rect(i*pw, 0, pw, h);
+      g.clip();
+      for (let k=0;k<33;k++) {
+        const grain = k*1.993;
+        const dx = i*pw+rand()*pw;
+        g.strokeStyle = k%3 ? "rgba(40,16,12,.128)" : "rgba(255,212,161,.15)";
+        g.lineWidth = .32+rand()*.68;
+        g.beginPath();
+        g.moveTo(dx,0);
+        for (let j=1;j<=36;j++) {
+          const t = j/36, angle=2*Math.PI*t;
+          g.lineTo(dx+1.7*Math.sin(angle*2+grain)*Math.sin(angle)+.58*Math.sin(angle*3),t*h);
+        }
+        g.stroke();
+      }
+      if (i===1 || i===6) for (let j=1;j<=5;j++) {
+        g.strokeStyle="rgba(70,32,19,.34)";
+        g.beginPath();
+        g.ellipse((i+.47)*pw,((cuts[i]+.78)%1)*h,j*1.16,j*2.94,-.09,0,Math.PI*2);
+        g.stroke();
+      }
+      g.restore();
+      const cut = cuts[i]*h;
       for (const dx of [12, pw - 10]) {
         for (const dy of [-8, 11]) {
           const x = i * pw + dx;

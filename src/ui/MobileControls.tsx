@@ -1,16 +1,21 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { requestJump, runtime } from "@/game/runtime";
+import { useSettings } from "@/store/settingsStore";
 import { useGameStore } from "@/store/gameStore";
 import { interact } from "@/game/interaction/actions";
+import { bike, useBike } from "@/game/player/bike";
 import { lookWorkshop } from "@/game/camera/lookInput";
 import { spots } from "@/game/config";
 import { Icon } from "./Icon";
 
 export function MobileControls() {
+  const riding = useBike();
+  const brakeId = useRef<number | null>(null);
   const moveId = useRef<number | null>(null);
   const camera = useRef<{id:number; x:number; y:number}|null>(null);
   const thumb = useRef<HTMLSpanElement>(null);
   const [running, setRunning] = useState(false);
+  const hud = useSettings(s => s.mobileHud);
   const nearest = useGameStore(s => s.nearest);
   const seated = useGameStore(s => s.seated);
   const spot = spots.find(entry => entry.id === nearest);
@@ -38,10 +43,17 @@ export function MobileControls() {
   const finishLook = (event: PointerEvent<HTMLDivElement>) => {
     if (event.pointerId === camera.current?.id) camera.current = null;
   };
+  const finishBrake = (event: PointerEvent<HTMLButtonElement>) => {
+    if (brakeId.current !== event.pointerId) return;
+    brakeId.current = null;
+    bike.brake = false;
+  };
   useEffect(() => {
     const clear = () => {
       resetMove();
       camera.current = null;
+      brakeId.current = null;
+      bike.brake = false;
       runtime.mobile.sprint = false;
       setRunning(false);
     };
@@ -52,15 +64,23 @@ export function MobileControls() {
       document.removeEventListener("visibilitychange",clear);
       resetMove();
       camera.current = null;
+      brakeId.current = null;
+      bike.brake = false;
       runtime.mobile.sprint = false;
     };
   },[]);
 
-  return <div className="mobile-controls" aria-label="Kontrol sentuh Workshop">
+  const style = {
+    "--hud-size": hud.size,
+    "--hud-opacity": hud.opacity,
+    "--hud-move-lift": `${hud.moveLift}px`,
+    "--hud-action-lift": `${hud.actionLift}px`,
+  } as CSSProperties;
+  return <div className="mobile-controls" data-stick-side={hud.hand} style={style} aria-label="Kontrol sentuh Workshop">
     <div className="mobile-move-bank">
       <button type="button" className="touch-run" data-workshop-run="" aria-pressed={running} onClick={() => {
         runtime.mobile.sprint = !running; setRunning(!running);
-      }}>Lari</button>
+      }}>{riding ? "Gas cepat" : "Lari"}</button>
       <div className="joystick" data-workshop-move="" role="group" aria-label="Joystick gerak"
         onPointerDown={(event) => {
           if (moveId.current !== null || event.button !== 0) return;
@@ -71,14 +91,26 @@ export function MobileControls() {
         onPointerMove={updateMove} onPointerUp={finishMove} onPointerCancel={finishMove} onLostPointerCapture={finishMove}>
         <span ref={thumb} />
       </div>
-      <span className="mobile-stick-label" aria-hidden="true">Gerak</span>
+      <span className="mobile-stick-label" aria-hidden="true">{riding ? "Gas / setir" : "Gerak"}</span>
     </div>
     <div className="mobile-action-bank">
+      {(spot || seated || riding) && <span className="mobile-action-caption" aria-hidden="true">
+        {riding ? "Motor neon" : seated ? "Sedang duduk" : spot?.object}
+      </span>}
       <div className="mobile-action-row">
-        <button type="button" className="touch-interact" data-workshop-action="" disabled={!nearest && !seated}
-          aria-label={seated ? "Berdiri" : spot ? spot.verb + " · " + spot.object : "Aksi"}
-          onClick={() => interact(nearest)}>{seated ? "Berdiri" : "Aksi"}{spot && <Icon name={spot.icon} size={15}/>}</button>
-        <button type="button" className="touch-jump" data-workshop-jump="" onClick={requestJump}>Lompat <span aria-hidden="true">↑</span></button>
+        <button type="button" className="touch-interact" data-workshop-action="" disabled={!nearest && !seated && !riding}
+          aria-label={riding ? "Turun dari motor" : seated ? "Berdiri" : spot ? spot.verb + " · " + spot.object : "Aksi"}
+          onClick={() => interact(riding ? null : nearest)}>{riding ? "Turun" : seated ? "Berdiri" : spot?.id === "bike" ? "Naik" : "Aksi"}{!riding && spot && <Icon name={spot.icon} size={15}/>}</button>
+        {riding ? <button type="button" className="touch-jump" data-workshop-brake="" aria-label="Rem motor"
+          onPointerDown={(event) => {
+            if (brakeId.current !== null || event.button !== 0) return;
+            brakeId.current = event.pointerId;
+            bike.brake = true;
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerUp={finishBrake} onPointerCancel={finishBrake} onLostPointerCapture={finishBrake}
+          onClick={(event) => { if (event.detail === 0) requestJump(); }}>Rem</button> :
+          <button type="button" className="touch-jump" data-workshop-jump="" onClick={requestJump}>Lompat <span aria-hidden="true">↑</span></button>}
       </div>
       <div className="touch-look" data-workshop-look="" role="group" aria-label="Geser untuk menoleh"
         onPointerDown={(event) => {

@@ -48,7 +48,7 @@ export function Block({
     <mesh
       position={position}
       rotation={rotation}
-      geometry={box(size, map ? tile : undefined)}
+      geometry={box(size, map ? tile : mat.userData.workshopFinish ? 1.3 : undefined)}
       material={mat}
       castShadow={shadow && !glowColor}
       receiveShadow

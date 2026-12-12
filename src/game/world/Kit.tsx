@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import {
@@ -17,6 +17,7 @@ import {
 import { useGameStore } from "@/store/gameStore";
 import type { Vec3 } from "../config";
 import { useRenderProfile } from "./renderProfile";
+import { OutdoorView, type GarageView } from "./garageView";
 
 // Kit props: Kenney CC0 yang dikurasi + tanaman kustom dari Blender
 // (scripts/blender/build-world-kit.py → scripts/optimize-world-kit.mjs).
@@ -64,6 +65,20 @@ export type KitName =
 type Part = { geometry: BufferGeometry; material: Material; matrix: Matrix4 };
 
 const SWAYING = /^kit_(leaf|flower|bark)/;
+
+// The GLB shares a tiny colour lookup palette. Keep it intact; assign only
+// a secondary, object-space finish to manufactured props and exposed rock.
+function propMaterial(name:string, source: Material) {
+  const finish = /^rock_/.test(name) ? "stone"
+    : /^(crate|chest|barrel|bookcase|bucket)$/.test(name) ? "oak"
+    : /^(anvil|speaker|radio|lamp_floor)$/.test(name) ? "steel"
+    : name==="bear" ? "cloth" : null;
+  if (!finish) return source;
+  const prop=source.clone();
+  prop.userData.workshopFinish=finish;
+  prop.userData.workshopProject=true;
+  return prop;
+}
 const wind = { value: 0 };
 const swayCache = new Map<string, Material>();
 
@@ -80,7 +95,7 @@ function swayMaterial(material: Material, amplitude: number, height: number) {
     shader.uniforms.uWind = wind;
     shader.uniforms.uSway = { value: amplitude };
     shader.uniforms.uSwayHeight = { value: height };
-    shader.vertexShader = shader.vertexShader
+    shader.vertexShader = "varying float omCanopy;\n" + shader.vertexShader
       .replace(
         "#include <common>",
         "#include <common>\nuniform float uWind;\nuniform float uSway;\nuniform float uSwayHeight;",
@@ -96,12 +111,18 @@ function swayMaterial(material: Material, amplitude: number, height: number) {
         float swayH = clamp(position.y / uSwayHeight, 0.0, 1.2);
         float swayW = sin(uWind * 1.3 + swaySeed.x * 0.31 + swaySeed.y * 0.17) * 0.65
           + sin(uWind * 2.9 + swaySeed.y * 0.5 + position.x * 1.7) * 0.25;
+        // Under-canopy occlusion and sunlit leaf tips, without alpha overdraw.
+        omCanopy = .72 + .35*smoothstep(.0,.94,swayH) + .069*sin(3.17*swaySeed.x+.97*swaySeed.y);
         transformed.x += swayW * swayH * swayH * uSway;
         transformed.z += swayW * swayH * swayH * uSway * 0.55;`,
       );
+    shader.fragmentShader = "varying float omCanopy;\n" + shader.fragmentShader.replace(
+      "#include <color_fragment>",
+      "#include <color_fragment>\n diffuseColor.rgb *= vec3(omCanopy, omCanopy, .18+.82*omCanopy);",
+    );
   };
   // Tinggi dan amplitudo adalah uniform; semua prop memakai GLSL yang sama.
-  clone.customProgramCacheKey = () => "kit-wind-v1";
+  clone.customProgramCacheKey = () => "kit-wind-v2";
   swayCache.set(key, clone);
   return clone;
 }
@@ -135,7 +156,7 @@ export function useKit() {
         if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
         const box = mesh.geometry.boundingBox!.clone().applyMatrix4(matrix);
         top = Math.max(top, box.max.y);
-        list.push({ geometry: mesh.geometry, material: mesh.material as Material, matrix });
+        list.push({ geometry: mesh.geometry, material: propMaterial(root.name,mesh.material as Material), matrix });
       });
       parts.set(root.name, list);
       heights.set(root.name, top);
@@ -150,9 +171,12 @@ export function useKit() {
  * Three normally tests one sphere for the entire InstancedMesh. A forest
  * surrounds the camera, so that test never rejects it. Compact only the
  * visible transforms before Three uploads attributes; no extra draw calls.
- * Only for static, uncoloured batches without a separate shadow pass.
+ * Keep the unused transforms in the tail on shadow casters. Three uploads
+ * instanceMatrix just once per frame, before drawing the directional map.
+ * The sun draws all transforms, the eye draws only the visible prefix.
+ * Only for static batches without per-instance colours or morph weights.
  */
-export function cullStaticInstances(mesh: InstancedMesh, sway = 0) {
+export function cullStaticInstances(mesh: InstancedMesh, sway = 0, view?: GarageView | null) {
   const count = mesh.count;
   const matrices = mesh.instanceMatrix;
   const source = matrices.array.slice();
@@ -168,17 +192,47 @@ export function cullStaticInstances(mesh: InstancedMesh, sway = 0) {
   });
   const world = bounds.map((sphere) => sphere.clone());
   const slots = Int32Array.from({ length: count }, (_, i) => i);
+  const inverse = mesh.castShadow ? slots.slice() : null;
+  const before = mesh.onBeforeShadow;
+  const after = mesh.onAfterShadow;
+  if (inverse) {
+    let prefix = count;
+    mesh.onBeforeShadow = function (...args) {
+      prefix = mesh.count;
+      mesh.count = count;
+      before.apply(this, args);
+    };
+    mesh.onAfterShadow = function (...args) {
+      after.apply(this, args);
+      mesh.count = prefix;
+    };
+  }
   matrices.setUsage(DynamicDrawUsage);
   mesh.intersectsFrustum = (frustum) => {
+    // Matahari ortografis: jangan urutkan ulang buffer yang sudah diunggah
+    // untuk kamera perspektif, dan jangan pangkas bayangan di luar layar.
+    if (!("planes" in frustum) || (inverse &&
+        frustum.planes[0].normal.dot(frustum.planes[1].normal) < -0.999999))
+      return previous.call(mesh, frustum);
     if (!transform.equals(mesh.matrixWorld)) {
       transform.copy(mesh.matrixWorld);
       for (let i = 0; i < count; i++) world[i].copy(bounds[i]).applyMatrix4(transform);
     }
     let visible = 0;
     let firstChanged = count;
+    let end = 0;
     for (let i = 0; i < count; i++) {
-      if (!frustum.intersectsSphere(world[i])) continue;
+      if (!frustum.intersectsSphere(world[i]) || (view && !view.allowsOutdoorSphere(world[i]))) continue;
       if (slots[visible] !== i) {
+        if (inverse) {
+          const other = inverse[i];
+          const displaced = slots[visible];
+          slots[other] = displaced;
+          inverse[displaced] = other;
+          inverse[i] = visible;
+          end = Math.max(end, other + 1);
+          for (let n = 0; n < 16; n++) matrices.array[other * 16 + n] = source[displaced * 16 + n];
+        }
         slots[visible] = i;
         firstChanged = Math.min(visible, firstChanged);
         for (let n = 0; n < 16; n++) matrices.array[visible * 16 + n] = source[i * 16 + n];
@@ -188,13 +242,15 @@ export function cullStaticInstances(mesh: InstancedMesh, sway = 0) {
     mesh.count = visible;
     if (firstChanged < visible) {
       matrices.clearUpdateRanges();
-      matrices.addUpdateRange(firstChanged * 16, (visible - firstChanged) * 16);
+      matrices.addUpdateRange(firstChanged * 16, (Math.max(end, visible) - firstChanged) * 16);
       matrices.needsUpdate = true;
     }
     return visible > 0;
   };
   return () => {
     mesh.intersectsFrustum = previous;
+    mesh.onBeforeShadow = before;
+    mesh.onAfterShadow = after;
     mesh.count = count;
     matrices.array.set(source);
     matrices.clearUpdateRanges();
@@ -233,6 +289,7 @@ export function KitInstances({
 }) {
   const { parts, heights } = useKit();
   const profile = useRenderProfile();
+  const outdoor = useContext(OutdoorView);
   const visibleOnly = profile !== "full" && items.length > 1;
   const list = useMemo(() => parts.get(name) ?? [], [parts, name]);
   const refs = useRef<(InstancedMesh | null)[]>([]);
@@ -270,13 +327,11 @@ export function KitInstances({
       mesh.computeBoundingSphere();
       // sin x2, swayH ≤ 1.2, z = 0.55x: simpangan maksimum < 1.5 × sway.
       if (sway > 0) mesh.boundingSphere!.radius += 1.5 * sway * maxScale;
-      // Saat tanpa shadow pass, semak dekat juga dapat dipadatkan per
-      // instance. Perhitungkan simpangan daun di shader pada batasnya.
-      if (visibleOnly || (cullInstances && !castShadow))
-        cleanups.push(cullStaticInstances(mesh, sway));
+      if (items.length > 1 || cullInstances)
+        cleanups.push(cullStaticInstances(mesh, sway, outdoor));
     });
     return () => cleanups.forEach(cleanup => cleanup());
-  }, [items, list, sway, castShadow, cullInstances, visibleOnly]);
+  }, [items, list, sway, castShadow, cullInstances, visibleOnly, outdoor]);
   return (
     <>
       {list.map((part, k) => (

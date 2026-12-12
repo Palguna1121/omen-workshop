@@ -50,7 +50,7 @@ function buildRowArms(model: Object3D) {
     update(boat:SeaBoat, dt:number) {
       const frame=model.parent?.parent;
       if(!frame || !left || !right) return;
-      blend=MathUtils.damp(blend,boat.sitting ? 1 : 0,14,Math.min(dt,.08));
+      blend=MathUtils.damp(blend,boat.sitting ? 1-boat.row.stowed : 0,14,Math.min(dt,.08));
       if(blend<.01) return;
       for(const {bone,base,applied} of records){
         if(bone.quaternion.equals(applied)) bone.quaternion.copy(base);

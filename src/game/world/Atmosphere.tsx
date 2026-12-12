@@ -1,6 +1,9 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
 import { Environment, Lightformer, Sparkles } from "@react-three/drei";
-import { Object3D } from "three";
+import { Object3D, type DirectionalLight } from "three";
+import { runtime } from "../runtime";
+import { bike } from "../player/bike";
 import { useGameStore } from "@/store/gameStore";
 import { useSettings } from "@/store/settingsStore";
 import { FOG, PLOT, SUN_LIGHT } from "./environment";
@@ -13,6 +16,23 @@ export function Atmosphere() {
   const shadows = useSettings((s) => s.graphics.shadows);
   const particles = useSettings((s) => s.graphics.particles);
   const reduced = useGameStore((s) => s.reducedMotion);
+  const sunlight = useRef<DirectionalLight>(null);
+  const age = useRef(1);
+  useFrame((_, dt) => {
+    const shadow = sunlight.current?.shadow;
+    if (!shadow || !shadows) {
+      age.current = 1;
+      return;
+    }
+    // Matahari dan bangunan tetap di tempat. Saat Omen diam, cukup
+    // perbarui gerakan kecil siluetnya; berjalan/melompat tetap tiap frame.
+    age.current += dt;
+    if (!shadow.map || age.current >= 1 / 20 || bike.active || runtime.speed > 0.01 ||
+        !runtime.grounded || runtime.teleport) {
+      shadow.needsUpdate = true;
+      age.current = 0;
+    }
+  });
   const target = useMemo(() => {
     const o = new Object3D();
     o.position.set(PLOT.x, 0, PLOT.z);
@@ -23,14 +43,16 @@ export function Atmosphere() {
     <>
       <fog attach="fog" args={[FOG, 34, 300]} />
       <SkyDome />
-      <hemisphereLight args={["#b38cf0", "#6b3b2c", 0.95]} />
-      <ambientLight color="#ffcfa8" intensity={0.12} />
+      <hemisphereLight args={["#a7b8d5", "#635049", 0.88]} />
+      <ambientLight color="#fffaf5" intensity={0.09} />
       <primitive object={target} />
       <directionalLight
+        ref={sunlight}
+        shadow-autoUpdate={false}
         position={sun.toArray()}
         target={target}
-        color="#ffa45c"
-        intensity={2.4}
+        color="#ffba83"
+        intensity={2.3}
         castShadow={shadows}
         shadow-mapSize={2048}
         shadow-camera-left={-26}
@@ -43,7 +65,7 @@ export function Atmosphere() {
         shadow-normalBias={0.04}
       />
       {/* Isi hangat dari arah kamera: fasad yang membelakangi matahari tetap terbaca. */}
-      <directionalLight position={[PLOT.x + 26, 16, PLOT.z + 34]} target={target} color="#ffc39a" intensity={1.1} />
+      <directionalLight position={[PLOT.x + 26, 16, PLOT.z + 34]} target={target} color="#ffe0c6" intensity={0.62} />
       {/* Pantulan lantai basah/kaca diambil dari langit sunset + panel cahaya. */}
       {!software && (
         <Environment resolution={128} frames={1} environmentIntensity={0.65}>

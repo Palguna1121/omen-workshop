@@ -8,16 +8,15 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
-  PointLight,
   Vector3,
 } from "three";
 import { useGameStore } from "@/store/gameStore";
 import { KitInstances } from "./Kit";
 import { HOUSE } from "./layout";
-import { DESK_ORIGIN, Motorcycle, monitors } from "./Interior";
+import { DESK_ORIGIN, monitors } from "./Interior";
 import { Block } from "./Primitives";
 import { glow, palette, surface } from "./palette";
-import { codeTexture, noteTexture, puffTexture, screenTexture } from "./textures";
+import { codeTexture, noteTexture, screenTexture } from "./textures";
 
 const now = () => performance.now();
 
@@ -188,67 +187,6 @@ function RadioFX() {
   );
 }
 
-/** Motor: getar mesin, lampu depan, cahaya bawah, asap knalpot saat dipanaskan. */
-function BikeFX() {
-  const bike = useRef<Group>(null);
-  const light = useRef<PointLight>(null);
-  const under = useRef<Mesh>(null);
-  const smoke = useRef<Group>(null);
-  const puffs = useMemo(
-    () => [0, 1, 2, 3, 4].map(() => new MeshBasicMaterial({ map: puffTexture(), transparent: true, depthWrite: false, color: "#b9b2c8", opacity: 0 })),
-    [],
-  );
-  const base = useMemo(() => new Vector3(2.75, 0.08, 3.3), []);
-  useFrame(({ clock, camera }) => {
-    const { bikeRevAt } = useGameStore.getState();
-    const since = (now() - bikeRevAt) / 1000;
-    const active = bikeRevAt > 0 && since >= 0 && since < 2.3;
-    if (!active && !smoke.current?.visible && !light.current?.intensity) return;
-    const reduced = useGameStore.getState().reducedMotion;
-    const power = active ? Math.min(1, since * 4) * (since > 1.8 ? (2.3 - since) / 0.5 : 1) : 0;
-    if (bike.current) {
-      const shake = reduced ? 0 : power * 0.012;
-      bike.current.position.set(base.x + (Math.random() - 0.5) * shake, base.y + (Math.random() - 0.5) * shake, base.z);
-    }
-    if (light.current) light.current.intensity = power * 6;
-    if (under.current) {
-      // Cahaya bawah hanya menyala saat mesin dipanaskan.
-      under.current.visible = power > 0.01;
-      (under.current.material as MeshBasicMaterial).opacity = power * 0.7;
-    }
-    const g = smoke.current;
-    if (!g) return;
-    g.visible = active && !reduced;
-    if (!g.visible) return;
-    g.children.forEach((child, i) => {
-      const k = (clock.elapsedTime * 1.2 + i / 5) % 1;
-      child.position.set(Math.sin(i * 2) * 0.05 * k, 0.05 + k * 0.5, k * 0.6);
-      child.scale.setScalar(0.08 + k * 0.3);
-      child.quaternion.copy(camera.quaternion);
-      puffs[i].opacity = Math.sin(k * Math.PI) * 0.35 * power;
-    });
-  });
-  return (
-    <group>
-      <group ref={bike} position={base.toArray()} rotation={[0, -0.55, 0]}>
-        <Motorcycle position={[0, 0, 0]} />
-        <pointLight ref={light} position={[0, 0.98, -1.1]} color="#cdf7ff" intensity={0} distance={6} decay={2} />
-        <mesh ref={under} position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
-          <planeGeometry args={[1.4, 2.6]} />
-          <meshBasicMaterial map={puffTexture()} color={new Color(0.2, 2.2, 2.6)} transparent opacity={0} depthWrite={false} toneMapped={false} />
-        </mesh>
-        <group ref={smoke} position={[0.14, 0.4, 0.78]} visible={false}>
-          {puffs.map((material, i) => (
-            <mesh key={i} material={material}>
-              <planeGeometry args={[1, 1]} />
-            </mesh>
-          ))}
-        </group>
-      </group>
-    </group>
-  );
-}
-
 /** Sosok hooded mengintip dari jendela atas setelah pintu diketuk dua kali. */
 function DoorPeek() {
   const figure = useRef<Group>(null);
@@ -352,7 +290,6 @@ export function Interactive() {
       <DeskScreens />
       <WorkbenchFX />
       <RadioFX />
-      <BikeFX />
       <DoorPeek />
       {celebrated && <Fireworks />}
     </>

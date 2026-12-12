@@ -1,3 +1,4 @@
+import { WorkshopDressing } from "./WorkshopDressing";
 import { CuboidCollider, RigidBody } from "@react-three/rapier";
 import { Banner } from "./House";
 import { GARAGE, GROUND_TOP } from "./layout";
@@ -24,6 +25,7 @@ export function Garage() {
   const pillar = GARAGE.maxX - GARAGE.doorHalf + T / 2;
   return (
     <group>
+      <WorkshopDressing zone="garage" />
       <StaticBatch>
         {/* Lantai papan kayu hangat; sedikit glossy untuk pantulan neon. */}
         <Block position={[0, GROUND_TOP - 0.06, 0]} size={[width, 0.14, depth]} material={floor} map={plankTexture("warm")} tile={2.2} />

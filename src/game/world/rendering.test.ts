@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   Box3, BoxGeometry, Frustum, Group, Matrix4, Mesh, MeshBasicMaterial,
   MeshLambertMaterial, MeshStandardMaterial, OrthographicCamera, PerspectiveCamera,
-  Scene, Texture, Vector3,
+  InstancedMesh, Scene, ShaderLib, Sphere, Texture, Vector3,
 } from "three";
 import { defaults, presets } from "@/store/settingsStore";
 import { attachGarageView, GarageView } from "./garageView";
@@ -11,6 +11,9 @@ import { GARAGE } from "./layout";
 import { buildStaticBatches } from "./StaticBatch";
 import { applyMaterialBudget } from "./budgetMaterials";
 import { renderDpr, renderProfile, softwareRenderer } from "./renderProfile";
+import { PixelBudget } from "./frameBudget";
+import { cullStaticInstances } from "./Kit";
+import { installWorkshopAtlas } from "./workshopMaterials";
 
 function lookFrom(eye: number[], target: number[], aspect = 1.6) {
   const camera = new PerspectiveCamera(56, aspect, 0.1, 1200);
@@ -170,4 +173,104 @@ test("keluar Ringan tidak memasang lagi pemadat instance yang sudah dilepas", ()
   bush.intersectsFrustum = native; // Cleanup layout anak lebih dulu.
   detach();
   assert.equal(bush.intersectsFrustum, native);
+});
+
+test("hanya objek sepenuhnya di balik bangunan yang ditolak, bukan tajuk yang tampak", () => {
+  const sphere = (x: number, y: number, z: number, r = 0.3) => new Sphere(new Vector3(x, y, z), r);
+  const { view } = lookFrom([0, 2, 13], [0, 2, 0]);
+  assert.equal(view.allowsOutdoorSphere(sphere(0, 1, -12)), false);
+  assert.ok(view.allowsOutdoorSphere(sphere(0, 1, 6))); // Pot di depan pintu.
+  assert.ok(view.allowsOutdoorSphere(sphere(0, 8, -12, 3)));
+  assert.ok(view.allowsOutdoorSphere(sphere(0, 2, -4))); // Di dalam, bukan di belakang.
+  const porch = lookFrom([-12, 2, 9], [-12, 2, 1]);
+  assert.equal(porch.view.allowsOutdoorSphere(sphere(-12, 1, -10)), false);
+  assert.ok(porch.view.allowsOutdoorSphere(sphere(-12, 1, 5)));
+  const side = lookFrom([10, 2, 1], [0, 2, 1]);
+  assert.equal(side.view.allowsOutdoorSphere(sphere(-10, 2, 1)), false);
+  view.update(null);
+  assert.ok(view.allowsOutdoorSphere(sphere(0, 1, -12))); // Bukan kamera mata.
+});
+
+test("pemadatan tampilan menyisakan semua transform untuk bayangan setelah putaran 360°", () => {
+  const n = 36;
+  const mesh = new InstancedMesh(new BoxGeometry(0.4, 0.6, 0.4), new MeshStandardMaterial(), n);
+  mesh.castShadow = true;
+  const origins = Array.from({ length: n }, (_, i) =>
+    new Vector3(10 * Math.sin(i * Math.PI / 18), 0, 10 * Math.cos(i * Math.PI / 18)));
+  origins.forEach((p, i) => mesh.setMatrixAt(i, new Matrix4().makeTranslation(p)));
+  mesh.computeBoundingSphere();
+  const original = mesh.instanceMatrix.array.slice();
+  const undo = cullStaticInstances(mesh);
+  const sun = new OrthographicCamera(-26, 26, 22, -22, 1, 110);
+  sun.position.z = 25;
+  sun.updateMatrixWorld();
+  const shadow = new Frustum().setFromProjectionMatrix(
+    new Matrix4().multiplyMatrices(sun.projectionMatrix, sun.matrixWorldInverse),
+  );
+  const pos = new Vector3(), transform = new Matrix4();
+  const ids = () => Array.from({ length: mesh.count }, (_, i) => {
+    mesh.getMatrixAt(i, transform);
+    pos.setFromMatrixPosition(transform);
+    return origins.findIndex(p => pos.distanceTo(p) < 1e-5);
+  });
+  for (const target of origins) {
+    const { frustum } = lookFrom([0, 0, 0], target.toArray());
+    assert.ok(mesh.intersectsFrustum(frustum));
+    const seen = ids();
+    assert.ok(seen.length > 0 && seen.length < n / 2);
+    assert.deepEqual(seen, origins.flatMap((p, i) =>
+      frustum.intersectsSphere(new Sphere(p, mesh.geometry.boundingSphere!.radius)) ? [i] : []));
+    assert.ok(mesh.intersectsFrustum(shadow));
+    Reflect.apply(mesh.onBeforeShadow, mesh, []);
+    assert.equal(mesh.count, n);
+    assert.deepEqual(ids().sort((a, b) => a - b), origins.map((_, i) => i));
+    Reflect.apply(mesh.onAfterShadow, mesh, []);
+    assert.deepEqual(ids(), seen);
+  }
+  undo();
+  assert.equal(mesh.count, n);
+  assert.deepEqual(mesh.instanceMatrix.array, original);
+});
+
+test("anggaran piksel mengabaikan lonjakan, turun saat beban menetap, lalu pulih perlahan", () => {
+  const budget = new PixelBudget(1.5);
+  for (let i = 0; i < 240; i++) assert.equal(budget.sample(i % 47 === 0 ? 0.15 : 1 / 60), 1.5);
+  let dpr = 1.5;
+  for (let i = 0; i < 60; i++) dpr = budget.sample(1 / 30);
+  assert.ok(dpr < 1.5 && dpr >= 1);
+  const reduced = dpr;
+  for (let i = 0; i < 120; i++) assert.equal(budget.sample(1 / 60), reduced);
+  for (let i = 0; i < 1000; i++) dpr = budget.sample(1 / 60);
+  assert.equal(dpr, 1.5);
+});
+
+test("jika browser dibatasi 15 Hz dan DPR tidak menolong, gambar dipulihkan", () => {
+  const budget = new PixelBudget(1);
+  const values = Array.from({ length: 150 }, () => budget.sample(1 / 15));
+  assert.ok(Math.min(...values) < 1);
+  assert.ok(values.slice(80).every(v => v === 1));
+  assert.equal(budget.sample(2), 1); // Jeda panjang bukan satu frame lambat.
+});
+
+test("uji jangkauan lampu tetap aktif melewati pemasangan dan pelepasan tekstur detail", () => {
+  const room = new Group();
+  const wood = new MeshStandardMaterial();
+  wood.userData.workshopFinish = "oak";
+  room.add(new Mesh(new BoxGeometry(), wood));
+  const compile = () => {
+    type Args = Parameters<typeof wood.onBeforeCompile>;
+    const s = { ...ShaderLib.standard, uniforms: {} } as Args[0];
+    wood.onBeforeCompile(s, {} as Args[1]);
+    return s.fragmentShader;
+  };
+  applyMaterialBudget(room, "full");
+  const key = wood.customProgramCacheKey();
+  const restore = installWorkshopAtlas(room, new Texture());
+  assert.match(compile(), /textureGrad\(normalMap/);
+  assert.match(compile(), /pointLight.distance <= 0.0/);
+  restore();
+  applyMaterialBudget(room, "full");
+  assert.equal(wood.customProgramCacheKey(), key);
+  assert.equal(compile().match(/vec3 omLightOffset/g)?.length, 1);
+  assert.match(compile(), /getDirectionalLightInfo/);
 });

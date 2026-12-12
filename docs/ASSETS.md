@@ -1,5 +1,14 @@
 # Status aset
 
+## Pembaruan detail Workshop
+
+- Lampu senja, lapisan awan, dan kilau ombak memakai shader yang dibuat untuk Workshop; referensi visualnya [Storm Passage](https://storm-passage.pages.dev/), tanpa menyalin kode atau aset. Gelombang dekat/jauh dibedakan, kilau kecil memudar ketika tidak lagi cukup besar untuk satu piksel.
+- Pohon lentera dibuat ulang dengan batang berakar dan daun berlapis yang berbagi satu atlas lokal. Palem dekat memakai pelepah bersegmen dan instancing; palem yang jauh tetap menggunakan kit ringan. Tebing karst jauh digabung dalam satu mesh.
+- Tekstur permukaan berbagi atlas material normal dan roughness. Di desktop yang memadai **Tinggi** dapat memakai atlas 4096×4096; jalur biasa 2048×2048, perangkat terbatas yang memakai preset penuh 1024×1024, dan **Ringan** tidak mengunduh atlas. Desktop yang GPU-nya disamarkan oleh browser bisa mencoba **Prioritaskan tekstur 4K** (tidak berlaku di HP, mode Ringan, atau saat hemat data). Ini bukan satu tekstur 4K per benda; jarak, ukuran di layar, dan memori tetap menentukan detail yang berguna.
+- Motor Workshop memakai model prosedural lokal dengan tingkat detail berbeda, bukan kendaraan dari minigame kart.
+
+## Model Omen
+
 - Model: seluruh 28 file dari `/home/nanaaa/Downloads/omen` disalin utuh ke `assets-src/omen/` (gitignored, tidak di-deploy; sebelum 17 Oktober 2026 berada di `public/models/omen/` dan masih ada di riwayat git lama), total 140.567.107 byte. Run/standing-relax diperbarui dari unduhan ulang. SHA-256 seluruh salinan cocok. Laporan: `model-inventory.json`, termasuk nama/durasi/channel setiap klip.
 - Runtime: `/models/omen-character.glb`, 1.854.172 byte (sebelumnya 3.530.500), satu mesh/skin/tekstur embedded dan tujuh klip: `sit`, `defeat_03`, `jump`, `idle`, `walk`, `run`, `standing_relax`. Dibuat dengan `npm run prepare:character`; sumber dan checksum dicatat di `character-runtime.json`. Sumber tetap utuh: 27.534 vertex, 37.929 segitiga, 65 joint dan JPEG 2048² asli. Hanya channel yang tetap pada bind pose (toleransi 10⁻⁶) di seluruh klip yang dihapus, dari 195 menjadi 53 channel per klip. Posisi tetap float, normal/UV/bobot memakai 16 bit. Generator mendekode ulang GLB dan mengecek joint, jumlah vertex/indeks, durasi, keyframe bergerak serta checksum tekstur.
 - Aktif di web: idle asli 15,33 detik, walk 2,33 detik, run 1,25 detik, standing-relax 17,58 detik, dan hop pertama jump asli (0–0,417 dari sumber 2,21 detik). Jump hanya sekali, root translation dikunci, dan durasi playback diselaraskan ke physics. Root XZ walk/run/relax diselaraskan ke bind pose agar pergantian klip tidak menggeser model dari collider.

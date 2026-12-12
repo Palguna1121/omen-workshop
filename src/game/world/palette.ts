@@ -8,6 +8,7 @@ import {
   type Texture,
 } from "three";
 import type { Vec3 } from "../config";
+import { finishFor } from "./workshopMaterials";
 
 // Palet sunset: kayu hangat, batu ungu keabu, neon ungu/cyan dari Omen.
 export const palette = {
@@ -90,6 +91,8 @@ export function surface(options: SurfaceOptions | string) {
       flatShading: !!o.flat,
     });
     if (o.side !== undefined) material.side = o.side;
+    const finish = finishFor(o.color, material.metalness, o.map);
+    if (finish) material.userData.workshopFinish = finish;
     surfaces.set(key, material);
   }
   return material;

@@ -1,5 +1,13 @@
 # Validasi MVP — 8 Oktober 2026
 
+## Workshop, motor, HUD dan sandar haluan — 13 Desember 2026
+
+- Rute Workshop produksi di Chromium/Vulkan pada Radeon 780M (1280×800, Standar, DPR 1): FPS stabil sekitar 60 pada kedua build, p95 16,7 ms. Median panggilan gambar 459 → 427 pada rute halaman → garasi → putar kamera → halaman. Setelah pengaturan terbuka, jumlah draw tambahan dalam 600 ms turun dari 18.404 ke 0; render kembali saat panel ditutup.
+- Rute pembanding Brave 390×844 dalam emulasi Ringan: p95 antar gambar 49,5 → 36,7 ms. Hasil desktop Brave tidak menunjukkan kenaikan FPS; penjadwalan browser sendiri bervariasi. Ini bukan uji HP fisik.
+- Preset Tinggi berhasil mengunduh atlas relief 4096² di desktop. Emulasi HP Ringan tidak mengunduh atlas tambahan. Mode tekstur dan resolusi render dipisahkan; pilihan 4K tidak mengubah resolusi kanvas.
+- Alur desktop dan sentuh: naik Motor neon, mempercepat, mengerem, turun dan parkir di titik baru. Workshop juga memulihkan motor yang diparkir saat kembali dari Arcade. Pada HUD, pengaturan tersimpan setelah muat ulang dan kontrol tetap bisa dipakai dengan dua jari pada 390×844, 320×660, dan 740×360.
+- Pantai Bara: balik dari laut, melambat dengan haluan menghadap dermaga, menyimpan dayung, berjalan menyeberang ke dermaga, jeda/lanjut, naik lagi dari haluan, dan berputar sebelum berangkat. Alur mouse dan sentuh diuji di Chrome.
+
 ## Pantai Bara, Operasi Bayangan, Turbo Tabrak — 12 Desember 2026
 
 - **Metode kelancaran:** build produksi lokal, viewport 1280×800 DPR 1, preset Ringan, jalan dari spawn ke garasi lalu belok kamera sambil bergerak dan kembali. Catat selang waktu antar frame yang menggambar (RAF, bukan durasi GPU murni). Tidak mengganti persistensi pengaturan pemain.
