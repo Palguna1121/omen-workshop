@@ -13,7 +13,6 @@ const Game = dynamic(() => import("@/game/Game"), {
 const scenes = {
   runner: lazy(() => import("@/game/minigames/runner/Runner")),
   kart: lazy(() => import("@/game/minigames/kart/Kart")),
-  rail: lazy(() => import("@/game/minigames/rail/Relay")),
   beach: lazy(() => import("@/game/beach/Beach")),
 };
 

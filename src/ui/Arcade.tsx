@@ -8,21 +8,10 @@ export const games = [
   { id: "runner", number: "01", type: "Endless runner", title: "Operasi Bayangan", description: "Amankan Spike di dermaga. Hindari peti dan palang yang menghadang.", action: "Mulai berlari" },
   { id: "kart", number: "02", type: "Balap arcade", title: "Turbo Tabrak", description: "Pilih 3 sirkuit. Balap sebagai Omen melawan Diluc, Raiden, dan Yae.", action: "Masuk sirkuit" },
   { id: "beach", number: "03", type: "Memancing", title: "Pantai Bara", description: "Pilih joran, lempar umpan dari dermaga, atau naik perahu ke lepas pantai.", action: "Ke pantai" },
-  { id: "rail", number: "04", type: "Duel stunt · 1v1", title: "Rel Arunika", description: "Dua rel, dua putaran. Lewati loop dan salip Vesper dengan timing gas dan swipe.", action: "Masuk skyway" },
 ] as const;
 export type ArcadeGame = (typeof games)[number]["id"];
 
 function ArcadeArt({ game }: { game: ArcadeGame }) {
-  if (game === "rail") return <svg className={styles.art} viewBox="0 0 400 182" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <path fill="#364a58" d="M0 0h400v182H0z"/>
-    <circle cx="313" cy="55" r="35" fill="#f2bc85"/>
-    <path fill="#546970" d="M0 130V93l50-48 52 28 44 45 54-25 43 8 58 40 64-26 35 8v59H0z"/>
-    <path fill="#283d49" d="M0 159 100 86q64-39 101 11t115 21l84-29v93H0z"/>
-    <path d="M-4 154q120-85 177-47t124 7l109-44M-4 171q120-85 177-47t124 7l109-44" fill="none" stroke="#83dcd4" strokeWidth="3"/>
-    <path fill="#18303a" stroke="#9bf8e9" strokeWidth="2" d="M115 113 144 96l27 5 10 14-22 15-31 1z"/>
-    <path fill="#abbab9" stroke="#f0ae81" strokeWidth="2" d="M176 126 199 111l24 4 8 13-18 12-27 1z"/>
-    <path d="m217 78 15-17 15 17m-15-14v31" fill="none" stroke="#b1fff1" strokeWidth="4" strokeLinecap="round"/>
-  </svg>;
   return (
     <svg className={styles.art} viewBox="0 0 400 182" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <circle cx={game === "runner" ? 290 : game === "kart" ? 320 : 232} cy="64" r="33" fill="currentColor" opacity=".8" />
@@ -100,7 +89,7 @@ export function Arcade({ choose, onClose, returnTo }: {
         <header className={styles.heading}>
           <span className={styles.kicker}><Icon name="arcade" size={17} /> Workshop Omen · Pilih permainan</span>
           <h1 id="arcade-title">Arcade <em>Senja</em></h1>
-          <p>Lari di dermaga, balapan, duel dua rel, atau memancing di laut lepas.</p>
+          <p>Lari di dermaga, balapan melawan Omen, atau memancing di laut lepas.</p>
         </header>
         <div className={styles.grid}>
           {games.map((game) => (
