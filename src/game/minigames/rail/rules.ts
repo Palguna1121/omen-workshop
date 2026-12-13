@@ -1,5 +1,5 @@
 export type Action = "up" | "left" | "right" | "tap" | "release";
-export type Kind = "ramp" | "loop" | "bridge" | "bank";
+export type Kind = "ramp" | "loop" | "bridge" | "bank" | "apex";
 export type Cue = { kind: Kind; at: number; actions: Action[]; window: number };
 export type Course = { length: number; cues: Cue[]; bends: { at: number; length: number; limit: number }[] };
 type Phase = "ready" | "countdown" | "race" | "paused" | "result";
@@ -9,7 +9,7 @@ export interface Duel {
   course: Course; phase: Phase; countdown: number; time: number; you: Contestant; ai: Contestant;
   qte: Challenge | null; nitro: number; boost: number; bestCombo: number; combo: number;
   perfect: number; good: number; missed: number; winner: "you" | "ai" | null;
-  callout: "perfect" | "good" | "miss" | "spin" | "nitro" | null; callUntil: number; serial: number;
+  callout: "perfect" | "good" | "miss" | "spin" | "nitro" | "pass" | "counter" | null; callUntil: number; serial: number;
   gas: boolean;
 }
 export const LAPS = 2;
@@ -32,9 +32,12 @@ function announce(d: Duel, cue: Duel["callout"]) {
 function fail(d: Duel) {
   const kind=d.qte?.cue.kind;
   d.missed++; d.combo=0;
-  d.you.speed*= kind==="bank"?.42:.58;
+  d.you.speed*= kind==="bank"?.42:kind==="apex"?.73:.58;
   d.you.slip=kind==="bank"?1.2:.7; d.you.recovery=kind==="bank"?1.35:.85;
-  d.qte=null; announce(d,"miss");
+  const gap=d.you.distance-d.ai.distance;
+  const counter=gap>=0&&gap<9&&d.ai.finish===null;
+  if(counter)d.ai.burst=Math.max(d.ai.burst,.78);
+  d.qte=null; announce(d,counter?"counter":"miss");
 }
 function succeed(d:Duel,q:Challenge) {
   const mark = q.age - q.starts;
@@ -44,7 +47,12 @@ function succeed(d:Duel,q:Challenge) {
   d.you.burst=perfect?1.25:.76; d.you.speed=Math.max(d.you.speed, q.before * .88, 13)+(perfect?6:3);
   if(perfect)d.perfect++;else d.good++;
   d.combo++; d.bestCombo=Math.max(d.bestCombo,d.combo);
-  d.qte=null;announce(d,perfect?"perfect":"good");
+  const gap=d.ai.distance-d.you.distance;
+  // An earned timing bonus when nose-to-tail can be the difference at the line.
+  // No forced position change and no contact across lanes.
+  const sling=perfect&&gap>0&&gap<8&&q.cue.kind==="apex"&&d.ai.finish===null;
+  if(sling){d.you.burst=1.65;d.you.speed+=2.5;}
+  d.qte=null;announce(d,sling?"pass":perfect?"perfect":"good");
 }
 export function action(d:Duel, a:Action) {
   const q=d.qte;
@@ -71,7 +79,7 @@ export function cueAt(d:Duel, c:Contestant) {
   const {cues,length}=d.course;
   return c.next<LAPS*cues.length ? Math.floor(c.next/cues.length)*length+cues[c.next%cues.length].at : Number.POSITIVE_INFINITY;
 }
-export function step(d:Duel, seconds:number, gas:boolean) {
+export function step(d:Duel, seconds:number, gas:boolean, brake=false) {
   const dt=clamp(seconds,0,.1);
   if(d.phase==="countdown"){
     d.countdown=Math.max(0,d.countdown-dt);
@@ -80,6 +88,7 @@ export function step(d:Duel, seconds:number, gas:boolean) {
   }
   if(d.phase!=="race"||!dt)return;
   d.time+=dt;d.boost=Math.max(0,d.boost-dt);
+  gas=gas&&!brake;
   if(d.gas && !gas)action(d,"release");
   d.gas=gas;
   if(d.qte) {
@@ -89,7 +98,7 @@ export function step(d:Duel, seconds:number, gas:boolean) {
     if(d.qte && d.qte.age>d.qte.cue.window)fail(d);
   }
   const delta=dt*(d.qte ? (d.qte.cue.kind==="bank"?.47:.40) : 1);
-  drive(d,d.you,delta,gas,false);
+  drive(d,d.you,delta,gas,false,brake);
   drive(d,d.ai,delta,true,true);
   if(!d.winner && (d.you.finish!==null || d.ai.finish!==null)) {
     d.winner=(d.you.finish??Infinity)<=(d.ai.finish??Infinity)?"you":"ai";
@@ -98,7 +107,7 @@ export function step(d:Duel, seconds:number, gas:boolean) {
     d.phase="result";d.qte=null;
   }
 }
-function drive(d:Duel,c:Contestant,dt:number,gas:boolean,ai:boolean) {
+function drive(d:Duel,c:Contestant,dt:number,gas:boolean,ai:boolean,brake=false) {
   if(c.finish!==null)return;
   c.recovery=Math.max(0,c.recovery-dt);c.slip=Math.max(0,c.slip-dt);c.burst=Math.max(0,c.burst-dt);
   const {length}=d.course;
@@ -106,11 +115,11 @@ function drive(d:Duel,c:Contestant,dt:number,gas:boolean,ai:boolean) {
   const bend=d.course.bends.find(b=>ahead(d,b.at,started)<b.length);
   const approach=d.course.bends.find(b=>ahead(d,started,b.at)<Math.max(6,c.speed*.61));
   // Catch-up is capped, never teleports or swaps lanes.
-  const aid=ai?clamp((d.you.distance-c.distance)*.030,-1.5,1.7):0;
-  const maximum=ai ? (approach||bend?15.5:23.1+aid) : (d.boost>0?41:29.5);
+  const aid=ai?clamp((d.you.distance-c.distance)*.065,-1.65,3.2):0;
+  const maximum=ai ? (approach||bend?15.5:24.6+aid) : (d.boost>0?41:29.5);
   const boost=c.burst>0?6:0;
-  const target=c.recovery>0?9:(gas ? maximum+boost : 7+boost*.45);
-  const decel=ai?16: gas?14:17;
+  const target=brake?2:c.recovery>0?9:(gas ? maximum+boost : 7+boost*.45);
+  const decel=brake?36:ai?16:gas?14:17;
   const accel=ai?17.8:20.5;
   c.speed=target<c.speed?Math.max(target,c.speed-decel*dt):Math.min(target,c.speed+accel*dt);
   if(bend && !ai && c.speed>bend.limit && c.recovery===0 && c.burst<=0) {

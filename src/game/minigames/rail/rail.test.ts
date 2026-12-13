@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { at, BRIDGE, course, LANES, sample } from "./course";
+import { at, BRIDGE, course, LANES, sample, tracks } from "./course";
 import { action, bendSignal, LAPS, newDuel, pause, start, step, activateNitro } from "./rules";
 function racing(){
   const d=newDuel(course);start(d);for(let h=0;h<181;h++)step(d,1/60,true);
@@ -33,18 +33,18 @@ test("two swipes must be in order; stunt slows both cars; Perfect refills Nitro"
   assert.equal(d.perfect,1);assert.equal(d.qte,null);assert(d.nitro>.35);
 });
 test("bridge accepts three taps; timeout is penalized; bank accepts early coasting",()=>{
-  const bridge=trigger(2);
+  const bridge=trigger(3);
   assert(action(bridge,"tap"));assert(action(bridge,"tap"));assert(bridge.qte);assert(action(bridge,"tap"));
   assert.equal(bridge.good,1);
-  const loop=trigger(1);
+  const loop=trigger(2);
   for(let i=0;i<16;i++)step(loop,.10,true);
   assert.equal(loop.missed,1);assert.equal(loop.qte,null);assert(loop.you.recovery>0);
-  const bank=trigger(3,false);
+  const bank=trigger(4,false);
   step(bank,.10,false);step(bank,.10,false);assert.equal(bank.perfect,1);
 });
 test("pedal release avoids a spin; full throttle on sharp bend loses speed",()=>{
   const bad=racing(), safe=racing(), bend=course.bends[0];
-  for(const d of [bad,safe]){d.you.distance=bend.at-8;d.you.speed=25;d.you.next=1;}
+  for(const d of [bad,safe]){d.you.distance=bend.at-8;d.you.speed=25;d.you.next=2;}
   assert(bendSignal(bad));
   for(let i=0;i<30;i++){step(bad,1/60,true);step(safe,1/60,false);}
   assert(bad.you.recovery>0);assert.equal(safe.you.recovery,0);
@@ -78,4 +78,29 @@ test("complete two laps against AI, keep same-race winner, finish faster with co
   assert.equal(rough.winner,"ai");
   assert.equal(smooth.you.distance,course.length*LAPS);
   assert(smooth.you.finish!==null && smooth.perfect>=6);
+});
+test("a dedicated brake overrides locked/full gas and slows harder than coasting",()=>{
+  const brake=racing(), coast=racing();
+  brake.you.speed=25;coast.you.speed=25;
+  step(brake,.1,true,true);step(coast,.1,false);
+  assert.equal(brake.gas,false);
+  assert(brake.you.speed<coast.you.speed-1.5);
+});
+test("each layout is distinct, keeps the real loop, and has ordered timing gates",()=>{
+  assert.equal(new Set(tracks.map(t=>Math.floor(t.length))).size,3);
+  assert.equal(new Set(tracks.map(t=>t.theme.biome)).size,3);
+  for(const t of tracks) {
+    assert(t.sample(t.at(.424)).normal.y<-.5,t.id);
+    assert(t.sample(t.length-.01).p.distanceTo(t.sample(0).p)<.028,t.id);
+    assert.deepEqual(t.cues.map(q=>q.kind),["ramp","apex","loop","bridge","bank"]);
+    assert(t.cues.every((q,i)=>i===0||t.cues[i-1].at<q.at));
+  }
+});
+test("hitting the apex just behind the rival earns a pass bonus, without a position jump",()=>{
+  const d=trigger(1);
+  d.ai.distance=d.you.distance+3;
+  step(d,.09,true);step(d,.10,true);step(d,.07,true);
+  const before=d.you.distance;
+  assert(action(d,"tap"));
+  assert.equal(d.callout,"pass");assert.equal(d.you.distance,before);assert(d.you.burst>1.6);
 });

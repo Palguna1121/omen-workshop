@@ -70,3 +70,28 @@
   .notice{top:calc(env(safe-area-inset-top) + 50px)}.pedalRow{bottom:calc(env(safe-area-inset-bottom) + 8px)}
   .pedalRow button{height:46px}.stunt b{font-size:2rem}
 }
+.pedalToggles{position:absolute;bottom:calc(100% + 8px);right:0;display:flex;gap:7px}
+.pedalToggles button{min-height:36px;padding:2px 9px;background:#102632ed;color:#e2fffb;border-radius:9px;border:1px solid var(--line);font-size:.65rem;letter-spacing:.035em;font-weight:900}
+.pedalToggles button:first-child{border-color:#ffab8070;color:#ffd4ae}
+.pedalToggles button[aria-pressed=true]{background:#79eacb;color:#143932}
+.pedalToggles kbd{margin-left:4px;font:inherit;opacity:.65}
+@media(pointer:coarse){.pedalToggles button:last-child,.pedalToggles kbd{display:none}}
+.selection{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:6px 0}
+.selection button{border-radius:8px;border:1px solid #5a8b91;background:#172c38;min-height:34px;font-size:.66rem;line-height:1.08;font-weight:750;padding:4px;color:#d8f7f3}
+.selection button[aria-pressed=true]{background:#b1f4e1;color:#18333b;border-color:#bdf5ec}
+.selection button i{display:inline-block;border-radius:50%;width:7px;height:7px;margin-right:4px}
+.stunt[data-kind=apex] b{width:48px;height:48px;display:grid;place-items:center;border:2px solid #afffdd;border-radius:50%;font-size:1.5rem}
+.notice strong[data-grade=pass]{background:#123b40;color:#c7ffe9;border-color:#9ff2cb}
+.notice strong[data-grade=counter]{background:#6c352bf0;color:#ffe2bd;border-color:#ffab76}
+.rain{position:absolute;inset:0;pointer-events:none;opacity:.16;overflow:hidden;mix-blend-mode:screen}
+.rain::before,.rain::after{content:"";position:absolute;inset:-80%;transform:rotate(15deg);background-image:
+  linear-gradient(180deg,transparent 70%,#a2edff80 93%,transparent 99%),
+  linear-gradient(180deg,transparent 66%,#77c3df80 95%,transparent 99%);background-repeat:repeat;
+  background-size:1px 143px,1px 91px;background-position:12% 0,42% 27px;
+  -webkit-mask-image:repeating-linear-gradient(90deg,#000 0 1px,transparent 1px 21px);mask-image:repeating-linear-gradient(90deg,#000 0 1px,transparent 1px 21px);
+  animation:railRain .65s linear infinite}
+.rain::after{opacity:.58;animation-duration:.93s;mask-position:9px 0}
+@keyframes railRain{to{background-position:12% 143px,42% 118px}}
+@media(prefers-reduced-motion:reduce){.rain{display:none}}
+.top .fineOnly[aria-pressed=true]{background:#83e2d0;color:#132e36}
+@media(pointer:coarse){.top .fineOnly{display:none}}
