@@ -30,7 +30,7 @@ test("both grid slots and a drifting bumper stay inside the frame, clear of the 
       }
     }
     pose();
-    check(race.omen.offset, 0, 1);
+    check(race.diluc.offset, 0, 1);
     check(race.you.offset, 0, 1);
     race.phase = "racing";
     race.countdown = 0;

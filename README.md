@@ -230,3 +230,7 @@ Hasil pemeriksaan sesi ini dicatat di `docs/VALIDATION.md`.
 5. Lakukan QA perangkat fisik, Safari/Firefox, koneksi lambat, kemudian hosting.
 
 **Turbo Tabrak:** pilih Tanjung Senja (lintasan lama), Halaman Ascent (plaza dengan peti hijau), atau Terminal Icebox (kontainer salju). Ketiganya memakai grid empat mobil, tiga putaran, klasemen dan rekor lokal per lintasan. Rintangan baru adalah model ringan yang dibuat ulang dari ciri visual [map Valorant](https://playvalorant.com/id-id/maps/), bukan impor arena Riot.
+
+**Roster Turbo Tabrak:** Omen dikendalikan pemain; Diluc, Raiden Shogun, dan Yae Miko menjadi lawan AI. Rilis menyertakan hanya tiga GLB pose duduk yang sudah dioptimalkan di `public/models/kart-rivals/`, berasal dari model chibi buatan/disediakan pemilik melalui Tripo. Tidak menyertakan rig sumber, audio, atau aset TCG lainnya. Salinan uji di `public/models/private-kart/` tetap tidak masuk Git. Gunakan `scripts/blender/bake-kart-tcg.py` untuk ekspor ulang dari sumber lokal yang diizinkan. Desain karakter Genshin Impact tetap milik pemegang haknya; proyek ini tidak resmi atau berafiliasi dengan HoYoverse/COGNOSPHERE.
+
+**Drift:** di HP gas otomatis. Tap atau tahan sisi layar untuk belok; tap sisi berlawanan saat belokan masih aktif untuk drift ke arah semula. Di desktop, tahan **X** sambil belok. Drift yang berhasil mengisi sekitar 7% NOS per detik, tanpa mengisi saat pelan, rem, menabrak rel, atau sedang memakai NOS. Rekor baru dipisahkan dari versi lintasan yang lebih pendek.

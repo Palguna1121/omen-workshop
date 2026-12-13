@@ -18,13 +18,13 @@ type Obstacle = { kind: ObstacleKind; distance: number; lane: number; halfX: num
 type Position = [number, number, number];
 type TrackSpec = {
   id: TrackId; name: string; subtitle: string; width: number;
-  pts: Position[]; theme: Theme;
+  pts: Position[]; theme: Theme; stretch: [number,number];
   props: [ObstacleKind, number, number][];
 };
 
 function makeTrack(spec: TrackSpec) {
   const { id, name, subtitle, width, pts, theme } = spec;
-  const curve = new CatmullRomCurve3(pts.map(([x,y,z])=>new Vector3(x,y,z)), true, "centripetal");
+  const curve = new CatmullRomCurve3(pts.map(([x,y,z])=>new Vector3(x*spec.stretch[0],y,z*spec.stretch[1])), true, "centripetal");
   curve.arcLengthDivisions = 1600;
   const length = curve.getLength(), samples = 1024;
   const points = curve.getSpacedPoints(samples);
@@ -70,14 +70,14 @@ function makeTrack(spec: TrackSpec) {
 export type Track = ReturnType<typeof makeTrack>;
 const sunset: Theme = {fog:"#cf8886",horizon:"#ff8c62",zenith:"#261645",ambient:"#ffe0e3",ground:"#415150",road:"#50405a",curb:"#ec6957",rail:"#745368",accent:"#5af5ff",sun:"#ffd5a9"};
 export const tracks: Record<TrackId, Track> = {
-  senja:makeTrack({id:"senja",name:"Tanjung Senja",subtitle:"Pesisir berbukit · sirkuit klasik",width:5.45,theme:sunset,
+  senja:makeTrack({id:"senja",name:"Tanjung Senja",subtitle:"Pesisir berbukit · sirkuit klasik",width:6.45,stretch:[1.27,1.22],theme:sunset,
     pts:[[-42,0,10],[-42,.3,-13],[-34,1.4,-36],[-15,2,-43],[7,1,-32],[27,0,-34],[48,.2,-23],[49,2,1],[32,3.4,19],[19,2,39],[-2,.6,43],[-23,0,30]],
     props:[]}),
-  ascent:makeTrack({id:"ascent",name:"Halaman Ascent",subtitle:"Plaza bata · peti radianit hijau",width:6.12,
+  ascent:makeTrack({id:"ascent",name:"Halaman Ascent",subtitle:"Plaza bata · peti radianit hijau",width:7.12,stretch:[1.27,1.24],
     theme:{fog:"#ddae91",horizon:"#f3c186",zenith:"#587b98",ambient:"#fff1d0",ground:"#96816d",road:"#665c5e",curb:"#b1684c",rail:"#805b51",accent:"#74f5b0",sun:"#ffe1b3"},
     pts:[[-57,0,14],[-58,.2,-19],[-49,.75,-42],[-27,1.4,-59],[0,2,-62],[27,1.7,-53],[52,.65,-53],[74,0,-41],[81,.4,-19],[71,1.6,6],[48,3.2,18],[35,4.1,38],[19,2.1,60],[-10,.5,61],[-36,0,51],[-52,0,33]],
     props:[["crate",.108,-2.5],["crate-stack",.366,2.9],["crate",.641,-2.95],["crate-stack",.852,2.6]]}),
-  icebox:makeTrack({id:"icebox",name:"Terminal Icebox",subtitle:"Pelabuhan es · kontainer kargo",width:6.25,
+  icebox:makeTrack({id:"icebox",name:"Terminal Icebox",subtitle:"Pelabuhan es · kontainer kargo",width:7.25,stretch:[1.26,1.25],
     theme:{fog:"#97b7cc",horizon:"#a6d4eb",zenith:"#2c4f78",ambient:"#d9f3ff",ground:"#8497a1",road:"#384956",curb:"#729dc5",rail:"#485d76",accent:"#ffb552",sun:"#d0e9f7"},
     pts:[[-61,0,17],[-61,0,-14],[-60,.3,-45],[-50,.5,-65],[-22,.5,-72],[10,1.2,-72],[39,3.3,-66],[61,4,-50],[67,2,-23],[66,.8,-2],[59,0,16],[46,.1,27],[26,.5,28],[11,1.2,37],[4,1.6,56],[-19,.5,66],[-40,0,59],[-55,0,43]],
     props:[["cargo",.132,2.75],["crate",.33,-2.7],["cargo",.525,-2.6],["crate",.788,2.85]]}),

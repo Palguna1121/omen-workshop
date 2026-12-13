@@ -45,3 +45,6 @@ next-env.d.ts
 
 # Aset mentah karakter (master, video, sumber animasi): tidak di-deploy & tidak di-commit.
 /assets-src/
+
+# Model kursi turunan proyek TCG privat. Jangan push/deploy ke situs publik.
+/public/models/private-kart/

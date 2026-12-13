@@ -2,10 +2,10 @@ import { defaultTrack, HALF_WIDTH, LAPS, LENGTH, SECTORS, type Track } from "./t
 
 export type Phase = "ready" | "countdown" | "racing" | "paused" | "finish";
 export const grid = [
-  {id:"you",name:"Kamu",color:"#57f0d3"},
-  {id:"omen",name:"Omen",color:"#b786fd"},
-  {id:"neon",name:"Neon",color:"#64bafa"},
-  {id:"viper",name:"Viper",color:"#c6ed65"},
+  {id:"you",name:"Omen (kamu)",color:"#57f0d3"},
+  {id:"diluc",name:"Diluc",color:"#fa775c"},
+  {id:"raiden",name:"Raiden",color:"#be9aff"},
+  {id:"yae",name:"Yae",color:"#ff9fcc"},
 ] as const;
 export type DriverId = typeof grid[number]["id"];
 export type Result = DriverId | null;
@@ -15,6 +15,9 @@ export const COUNTDOWN = 3;
 // An integer tick reservoir has an exact empty state at every refresh rate.
 export const NOS_TICKS = 5 / STEP;
 export const IMPACT_TIME = 0.52;
+export const DRIFT_MIN_SPEED = 9.4;
+// NOS rises by 7% of tank per second of actual sliding, with an integer fuel reserve.
+const DRIFT_REFILL = NOS_TICKS * .07 * STEP;
 type Impact = {
   word: "BRUK!" | "BRAK!" | "BAM!";
   at: number; distance: number; offset: number;
@@ -24,7 +27,7 @@ export const END = LENGTH * LAPS;
 export const LIMIT = HALF_WIDTH - 1.04;
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
-export const controls = () => ({ left: false, right: false, gas: false, brake: false, pulse: false, nos: false });
+export const controls = () => ({ left: false, right: false, gas: false, brake: false, pulse: false, nos: false, drift: false, touchAssist: false });
 export type Controls = ReturnType<typeof controls>;
 export type Driver = ReturnType<typeof driver>;
 
@@ -38,15 +41,15 @@ function driver(id: DriverId, offset: number, nos = 0, distance = -8) {
   return {
     id, distance, offset, speed: 0, sideSpeed: 0, steer: 0, heading: 0,
     checkpoint: 0, charged: false, chargeTime: 0, boost: 0, wall: 0, scraping: false,
-    pulse: 0, shake: 0, stunned: 0, bumps: 0, nos, nitro: false, thrust: 0, finishAt: null as number | null, obstacleHits: 0,
+    pulse: 0, shake: 0, stunned: 0, bumps: 0, drifting: false, driftBlend: 0, driftSide: 0, driftFuel: 0, nos, nitro: false, thrust: 0, finishAt: null as number | null, obstacleHits: 0,
   };
 }
 
 export function newRace(track: Track = defaultTrack, opponents: 1 | 3 = 1) {
-  const you = driver("you", -1.75, NOS_TICKS), omen = driver("omen", 1.75);
-  const bots = opponents === 1 ? [omen] : [omen, driver("neon", -1.75, 0, -13.3), driver("viper", 1.75, 0, -13.3)];
+  const you = driver("you", -1.75, NOS_TICKS), diluc = driver("diluc", 1.75);
+  const bots = opponents === 1 ? [diluc] : [diluc, driver("raiden", -1.75, 0, -13.3), driver("yae", 1.75, 0, -13.3)];
   return {
-    track, opponents, racers: [you, ...bots], bots, you, omen,
+    track, opponents, racers: [you, ...bots], bots, you, diluc,
     phase: "ready" as Phase,
     resume: "countdown" as "countdown" | "racing",
     winner: null as Result, time: 0, countdown: COUNTDOWN, accumulator: 0,
@@ -95,6 +98,8 @@ export function togglePause(race: Race) {
     race.resume = race.phase;
     race.phase = "paused";
     race.you.nitro = false;
+    race.you.drifting = false;
+    race.you.driftBlend = 0;
     race.impact = null;
   }
   race.accumulator = 0;
@@ -122,7 +127,7 @@ function activatePulse(race: Race, racer: Driver, target: Driver) {
   else if (close && target===race.you) cue(race, "pulse", "Kena Pulse lawan!");
 }
 
-function drive(race: Race, d: Driver, steer: number, gas: boolean, brake: boolean, nos = false, limitSpeed?: number) {
+function drive(race: Race, d: Driver, steer: number, gas: boolean, brake: boolean, nos = false, limitSpeed?: number, driftInput = 0) {
   const bot = d !== race.you;
   const { limit, width, length } = race.track;
   const bend = race.track.bend(d.distance);
@@ -136,10 +141,15 @@ function drive(race: Race, d: Driver, steer: number, gas: boolean, brake: boolea
   const fired = nos && d.nos > 0 && !brake && !d.stunned;
   if (fired) d.nos--;
   d.nitro = fired && d.nos > 0;
+  const sliding = driftInput !== 0 && d.speed >= DRIFT_MIN_SPEED && !fired && !brake &&
+    d.stunned <= 0 && d.wall <= 0 && Math.abs(d.offset) < limit - .21;
+  d.drifting = sliding;
+  if (sliding) d.driftSide = Math.sign(driftInput);
+  d.driftBlend += ((sliding ? 1 : 0) - d.driftBlend) * (1 - Math.exp(-(sliding ? 8 : 12) * STEP));
   d.thrust += ((d.nitro ? 1 : 0) - d.thrust) * (1 - Math.exp(-12 * STEP));
   // NOS supplies its own throttle, so one thumb can steer while the other
   // holds it. The separate crystal pulse still works with an empty tank.
-  const top = fired ? (d.boost ? 31 : 28.5) : d.boost > 0 ? 27 : speedLimit;
+  const top = fired ? (d.boost ? 31 : 28.5) : d.boost > 0 ? 27 : speedLimit * (sliding ? .93 : 1);
   if (brake) d.speed = Math.max(0, d.speed - 22 * STEP);
   else if ((gas || fired) && !d.stunned) {
     if (d.speed < top) d.speed = Math.min(top, d.speed + (fired ? 22 : d.boost ? 16 : 8.4) * STEP);
@@ -149,7 +159,10 @@ function drive(race: Race, d: Driver, steer: number, gas: boolean, brake: boolea
   // Drift follows corner curvature; steering into a bend holds a tighter line.
   const slip = clamp(bend * d.speed * d.speed * 0.98, -24, 24);
   const grip = Math.min(1, d.speed / 5);
-  d.sideSpeed += (grip * d.steer * 34 - slip - 3.3 * d.sideSpeed) * STEP;
+  // Steering points the nose into the slide while momentum retains a slight outward bias.
+  const counter = (sliding ? d.driftSide * 5.7 : 0) * d.driftBlend;
+  d.sideSpeed += (grip * d.steer * (34 - d.driftBlend * 5) - slip - counter -
+    (3.3 - d.driftBlend * .22) * d.sideSpeed) * STEP;
   d.offset += d.sideSpeed * STEP;
   if (Math.abs(d.offset) < limit - 0.64) d.scraping = false;
   if (Math.abs(d.offset) >= limit) {
@@ -166,8 +179,19 @@ function drive(race: Race, d: Driver, steer: number, gas: boolean, brake: boolea
       }
     }
   }
-  d.heading = clamp(d.sideSpeed / (d.speed + 5), -0.45, 0.45);
-  d.distance += (d.speed * STEP * Math.cos(d.heading)) / clamp(1 - d.offset * bend, 0.82, 1.18);
+  const velocityHeading = clamp(d.sideSpeed / (d.speed + 5), -0.45, 0.45);
+  d.heading = clamp(velocityHeading * (1 - .36 * d.driftBlend) +
+    d.driftSide * .45 * d.driftBlend, -.73, .73);
+  if (sliding && d.wall <= 0 && d.driftBlend > .31 &&
+    (Math.abs(d.sideSpeed) > .65 || Math.abs(bend) > .010)) {
+    if (d.nos < NOS_TICKS) {
+      d.driftFuel += DRIFT_REFILL;
+      const refill = Math.floor(d.driftFuel);
+      d.driftFuel -= refill;
+      d.nos = Math.min(NOS_TICKS, d.nos + refill);
+    } else d.driftFuel = 0;
+  }
+  d.distance += (d.speed * STEP * Math.cos(velocityHeading)) / clamp(1 - d.offset * bend, 0.82, 1.18);
   const next = (d.checkpoint + 1) * length / SECTORS;
   if (d.finishAt === null && d.distance >= next) {
     d.checkpoint++;
@@ -180,7 +204,7 @@ function drive(race: Race, d: Driver, steer: number, gas: boolean, brake: boolea
   }
 }
 
-const cpuSkill: Record<DriverId,number> = { you:20.1, omen:17.25, neon:18.45, viper:16.8 };
+const cpuSkill: Record<DriverId,number> = { you:20.1, diluc:17.25, raiden:18.45, yae:16.8 };
 function steerBot(race: Race, bot: Driver, index: number) {
   const track = race.track;
   const curve = track.bend(bot.distance + 5);
@@ -331,7 +355,10 @@ function tick(race: Race, controls: Controls) {
       continue;
     }
     if (d===a) {
-      drive(race,a,Number(controls.right)-Number(controls.left),controls.gas,controls.brake,controls.nos);
+      const turn=Number(controls.right)-Number(controls.left);
+      const assist=controls.touchAssist ? clamp(track.bend(a.distance)*a.speed*a.speed*.63/34,-.34,.34) : 0;
+      const steer=controls.touchAssist ? clamp(turn*.72+assist-(turn===0 ? a.offset*.051 : 0),-1,1) : turn;
+      drive(race,a,steer,controls.gas,controls.brake,controls.nos,undefined,controls.drift?turn:0);
     } else {
       const {target,distance}=nearest(race,d);
       if(d.charged && d.chargeTime>.5 && (distance<6||d.chargeTime>3.8))activatePulse(race,d,target);

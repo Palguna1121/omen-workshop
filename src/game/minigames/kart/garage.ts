@@ -27,6 +27,7 @@ export const paints = {
   factory: { name: "Asli", colors: null },
   lava: { name: "Lava", colors: { hull: "#fa5a43", trim: "#732539", accent: "#ffca57" } },
   arctic: { name: "Arktik", colors: { hull: "#e4f6ff", trim: "#374d97", accent: "#5adcff" } },
+  bloom: { name: "Sakura", colors: { hull: "#ed9fb8", trim: "#8b3e74", accent: "#ffe0c0" } },
   orchid: { name: "Anggrek", colors: { hull: "#c98cff", trim: "#532c88", accent: "#ff81c7" } },
   lagoon: { name: "Laguna", colors: { hull: "#42efce", trim: "#14556c", accent: "#fcf2a4" } },
   eclipse: { name: "Gerhana", colors: { hull: "#414058", trim: "#151527", accent: "#ff943c" } },

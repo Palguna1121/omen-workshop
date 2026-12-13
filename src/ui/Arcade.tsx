@@ -6,7 +6,7 @@ import styles from "./Arcade.module.css";
 
 export const games = [
   { id: "runner", number: "01", type: "Endless runner", title: "Operasi Bayangan", description: "Amankan Spike di dermaga. Hindari peti dan palang yang menghadang.", action: "Mulai berlari" },
-  { id: "kart", number: "02", type: "Balap arcade", title: "Turbo Tabrak", description: "Pilih 3 sirkuit dan adu cepat melawan Omen, Neon, dan Viper. Pakai NOS dan Pulse untuk unggul.", action: "Masuk sirkuit" },
+  { id: "kart", number: "02", type: "Balap arcade", title: "Turbo Tabrak", description: "Pilih 3 sirkuit. Balap sebagai Omen melawan Diluc, Raiden, dan Yae.", action: "Masuk sirkuit" },
   { id: "beach", number: "03", type: "Memancing", title: "Pantai Bara", description: "Pilih joran, lempar umpan dari dermaga, atau naik perahu ke lepas pantai.", action: "Ke pantai" },
 ] as const;
 export type ArcadeGame = (typeof games)[number]["id"];

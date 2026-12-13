@@ -6,16 +6,16 @@ import { useGameStore } from "../../../store/gameStore";
 import { Icon } from "../../../ui/Icon";
 import { ArcadeDisplay } from "../ArcadeDisplay";
 import { KartAudio } from "./audio";
-import { DrivePad } from "./drivePad";
-import { TouchPad } from "./TouchPad";
+import { DrivePad, type Button } from "./drivePad";
+import { TouchSteering } from "./TouchSteering";
 import { Circuit } from "./Circuit";
 import { loadBuild, models, saveBuild, type Build } from "./garage";
 import { GaragePanel } from "./GaragePanel";
-import { begin, formatTime, grid, IMPACT_TIME, lap, newRace, NOS_TICKS, standings, togglePause, type Controls, type Race } from "./race";
+import { begin, formatTime, grid, IMPACT_TIME, lap, newRace, NOS_TICKS, standings, togglePause, type Race } from "./race";
 import { defaultTrack, LAPS, trackList, tracks, type Track, type TrackId } from "./track";
 import styles from "./Kart.module.css";
 
-const RECORD = "workshop-omen:turbo-tabrak:grid-best-v2:";
+const RECORD = "workshop-omen:turbo-tabrak:grid-best-v3:";
 const TRACK_SLOT = "workshop-omen:turbo-tabrak:track-v2";
 function storedTrack(){
   try {
@@ -23,8 +23,8 @@ function storedTrack(){
     return trackList.find(t=>t.id===id)??defaultTrack;
   } catch { return defaultTrack; }
 }
-const KEY: Record<string, keyof Controls> = {
-  ShiftLeft: "nos", ShiftRight: "nos",
+const KEY: Record<string, Button> = {
+  ShiftLeft: "nos", ShiftRight: "nos", KeyX:"drift",
   ArrowUp: "gas", KeyW: "gas", ArrowDown: "brake", KeyS: "brake",
   ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right", Space: "pulse",
 };
@@ -47,7 +47,7 @@ function snapshot(race: Race) {
     message: race.messageUntil > race.time ? race.message : "",
     nos: Math.ceil(you.nos * 100 / NOS_TICKS), firing: you.nitro,
     impact: race.impact && race.time - race.impact.at < IMPACT_TIME ? race.impact : null,
-    charged: you.charged, boost: you.boost > 0, winner: race.winner, bumps: you.bumps,
+    charged: you.charged, boost: you.boost > 0, drifting: you.drifting && you.driftBlend>.18, driftSide:you.driftSide, winner: race.winner, bumps: you.bumps,
     bestLap: race.bestLap, playerFinished:you.finishAt!==null,
   };
 }
@@ -56,7 +56,7 @@ function MiniMap({ state,track,preview=false }: { state?: ReturnType<typeof snap
   const gate=track.sample(0), vx=gate.tz*4.8, vz=-gate.tx*4.8;
   return (
     <svg className={preview?styles.trackDiagram:styles.map} viewBox={track.viewBox}
-      aria-label={preview?"Bentuk lintasan "+track.name:"Peta "+track.name+": kamu toska dan tiga rival"} role="img">
+      aria-label={preview?"Bentuk lintasan "+track.name:"Peta "+track.name+": Omen toska dan tiga rival chibi"} role="img">
       <path d={track.path} stroke="#231831" strokeWidth={10} fill="none" strokeLinejoin="round" />
       <path d={track.path} stroke="#fce1d1" strokeOpacity={0.72} strokeWidth={4} fill="none" strokeLinejoin="round" />
       <path d={`M${gate.x-vx} ${gate.z-vz}L${gate.x+vx} ${gate.z+vz}`} stroke="#ffb363" strokeWidth={2.7} />
@@ -84,6 +84,19 @@ function SpeedLines() {
 export default function Kart({ onExit, audioEnabled = false }: { onExit: () => void; audioEnabled?: boolean }) {
   const [race, setRace] = useState(() => newRace(storedTrack(), 3));
   const [drive] = useState(() => new DrivePad());
+  const [touchMode,setTouchMode]=useState(false);
+  const stepInput=useCallback((delta:number)=>drive.step(delta),[drive]);
+  useEffect(()=>{
+    const coarse=window.matchMedia("(pointer: coarse)");
+    const sync=()=>{
+      const touch=coarse.matches||(window.innerWidth < 1050 && navigator.maxTouchPoints > 0);
+      drive.setAutoGas(touch);
+      setTouchMode(touch);
+    };
+    sync();
+    coarse.addEventListener("change",sync);
+    return ()=>coarse.removeEventListener("change",sync);
+  },[drive]);
   const [state, setState] = useState(() => snapshot(race));
   const [best, setBest] = useState(() => bestTime(race.track));
   const [build, setBuild] = useState(loadBuild);
@@ -224,9 +237,9 @@ export default function Kart({ onExit, audioEnabled = false }: { onExit: () => v
   useEffect(() => () => sound.close(), [sound]);
 
   return (
-    <main className={styles.race} data-race-phase={state.phase} data-track={track.id} data-grid-size={state.rows.length} data-player-finished={state.playerFinished} data-reduced={reduced} data-model={shown.model} data-paint={shown.paint} data-rim={shown.rim} ref={root} tabIndex={-1} aria-label="Turbo Tabrak">
+    <main className={styles.race} data-race-phase={state.phase} data-track={track.id} data-touch-input={touchMode?"auto":"manual"} data-drift={state.drifting?(state.driftSide>0?"right":"left"):"off"} data-grid-size={state.rows.length} data-player-finished={state.playerFinished} data-reduced={reduced} data-model={shown.model} data-paint={shown.paint} data-rim={shown.rim} ref={root} tabIndex={-1} aria-label="Turbo Tabrak">
       <div className={styles.scene}>
-        {!lost && <Circuit build={shown} inspection={garage ? angle * Math.PI / 180 : null} race={race} keys={drive.input} reduced={reduced} onStep={update} running={active} resolution={resolution} onLost={loseContext} />}
+        {!lost && <Circuit build={shown} inspection={garage ? angle * Math.PI / 180 : null} race={race} keys={drive.input} reduced={reduced} onStep={update} onInputFrame={stepInput} running={active} resolution={resolution} onLost={loseContext} />}
       </div>
       {garage && <GaragePanel build={draft} change={setDraft} angle={angle} rotate={setAngle}
         apply={apply} cancel={() => setDraft(null)} />}
@@ -255,7 +268,7 @@ export default function Kart({ onExit, audioEnabled = false }: { onExit: () => v
         <div className={styles.title}>
           <span className={styles.kicker}><i /> {track.name} · 4 pembalap</span>
           <h1>Turbo <em>Tabrak</em></h1>
-          <p>Balap tiga putaran melawan Omen, Neon, dan Viper. Pakai NOS di trek lurus dan Pulse saat lawan mendekat.</p>
+          <p>Main sebagai Omen melawan Diluc, Raiden, dan Yae. Pakai NOS di trek lurus dan Pulse saat lawan mendekat.</p>
         </div>
         <div className={styles.startBlock}>
           <div className={styles.trackSelect} role="group" aria-label="Pilih lintasan">
@@ -276,8 +289,8 @@ export default function Kart({ onExit, audioEnabled = false }: { onExit: () => v
               <span>Garasi<small>{models[build.model].name}</small></span>
             </button>
           </div>
-          <p className={styles.keys}><kbd>W</kbd> Gas <kbd>A</kbd><kbd>D</kbd> Setir <kbd>S</kbd> Rem <kbd>Shift</kbd> NOS <kbd>Spasi</kbd> Pulse</p>
-          <p className={styles.touchHelp}>Jempol kiri untuk setir. Tahan Gas, lalu geser ke NOS atau Rem.</p>
+          <p className={styles.keys}><kbd>W</kbd> Gas <kbd>A</kbd><kbd>D</kbd> Setir <kbd>S</kbd> Rem <kbd>X</kbd> Drift <kbd>Shift</kbd> NOS <kbd>Spasi</kbd> Pulse</p>
+          <p className={styles.touchHelp}>Gas otomatis. Tap kiri atau kanan untuk belok; tap sisi seberang saat membelok untuk drift dan isi NOS.</p>
         </div>
       </section>}
       {active && !lost && <>
@@ -295,7 +308,8 @@ export default function Kart({ onExit, audioEnabled = false }: { onExit: () => v
         <div aria-live="polite" className={styles.feedback}>
           {state.phase === "countdown" ? <strong>{state.signal}</strong> : state.playerFinished ? <b>Finis · menunggu pembalap lain</b> : state.message ? <b>{state.message}</b> : null}
         </div>
-        <div className={styles.meter} data-active={state.boost || state.firing}>
+        <div className={styles.meter} data-active={state.boost || state.firing} data-drift={state.drifting}>
+          {(state.drifting||touchMode)&&<span className={styles.driftTag}>{state.drifting?"DRIFT · +NOS":"AUTO GAS"}</span>}
           <div className={styles.speed}><strong>{state.speed}</strong><span>km/j</span></div>
           <div className={styles.fuel} role="progressbar" aria-label="Cadangan NOS"
             aria-valuenow={state.nos} aria-valuemin={0} aria-valuemax={100} data-empty={!state.nos}>
@@ -304,15 +318,15 @@ export default function Kart({ onExit, audioEnabled = false }: { onExit: () => v
           </div>
         </div>
         <div className={styles.desktop}>
-          <span><kbd>W</kbd> Gas <kbd>A</kbd><kbd>D</kbd> Setir <kbd>S</kbd> Rem</span>
+          <span><kbd>W</kbd> Gas <kbd>A</kbd><kbd>D</kbd> Setir <kbd>S</kbd> Rem <kbd>X</kbd> Drift</span>
           <span className={styles.charge} data-active={state.charged}><Icon name="crystal" size={17} /> {state.charged ? "Pulse siap" : "Cari kristal"} <kbd>Spasi</kbd></span>
         </div>
-        <TouchPad drive={drive} hasNos={state.nos > 0} charged={state.charged} />
+        {touchMode&&!state.playerFinished&&<TouchSteering drive={drive} hasNos={state.nos>0} charged={state.charged} />}
       </>}
       {!garage && (lost || state.phase === "paused" || state.phase === "finish") && <div className={styles.shade}>
         <section className={styles.panel}>
           <span className={styles.kicker}><i /> Turbo Tabrak</span>
-          <h2>{lost ? "Tampilan 3D terputus" : state.phase === "paused" ? "Jeda balapan" : state.winner === "you" ? "Kamu juara!" : `${grid.find(g=>g.id===state.winner)?.name??"Lawan"} menang!`}</h2>
+          <h2>{lost ? "Tampilan 3D terputus" : state.phase === "paused" ? "Jeda balapan" : state.winner === "you" ? "Omen juara!" : `${grid.find(g=>g.id===state.winner)?.name??"Lawan"} menang!`}</h2>
           {!lost && <>
             <p>{state.phase === "paused" ? "Putaran " + state.lap + "/" + LAPS + " · " : "Waktu balapan · "}{formatTime(state.time)}</p>
             {state.phase === "finish" && <>

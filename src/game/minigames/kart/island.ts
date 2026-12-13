@@ -98,7 +98,7 @@ function sign(b: Batch, direction: number) {
 export function sectorGeometry(sector: number, sectors: number, track: Track = defaultTrack) {
   const {width:W,length:LENGTH,sample,bend:bendAt,gates,theme}=track;
   const b = new Batch();
-  const count = 20, n = sectors * count;
+  const count = Math.max(20,Math.ceil(LENGTH/(sectors*1.44))), n = sectors * count;
   const step = LENGTH / n;
   for (let j = 0; j < count; j++) {
     const i = sector * count + j;
@@ -116,6 +116,9 @@ export function sectorGeometry(sector: number, sectors: number, track: Track = d
       ribbon(b, track, from, to, side * (W - 0.77), side * (W - 0.66), 0.015, "#ffcf8d");
       ribbon(b, track, from, to, side * (W - 0.48), side * (W + 0.13), 0.022, i % 4 < 2 ? theme.curb : CREAM);
       ribbon(b, track, from, to, side * (W + 0.13), side * (W + (side > 0 ? 5.3 : 3.3)), -0.03, theme.ground);
+      if (i % 3 === 0 && Math.sign(bendAt(from)) === side && Math.abs(bendAt(from)) > .019) {
+        ribbon(b,track,from,to,side*(W-.79),side*(W-.53),.023,theme.accent);
+      }
       const start = sample(from, side * (W + 0.18)), end = sample(to, side * (W + 0.18));
       b.face(INK, [start.x, start.y, start.z], [end.x, end.y, end.z],
         [end.x, end.y + 0.48, end.z], [start.x, start.y + 0.48, start.z]);

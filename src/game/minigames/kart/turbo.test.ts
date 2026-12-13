@@ -35,7 +35,7 @@ test("NOS is full at the grid, drives on one touch, stops on release and freezes
 test("only active NOS burns the tank; empty cannot trigger again, Pulse stays separate, reset refills", () => {
   const race = newRace(), keys = { ...controls(), nos: true };
   race.phase = "racing";
-  race.omen.distance += 85;
+  race.diluc.distance += 85;
   keys.brake = true;
   advance(race, keys, STEP);
   assert.equal(race.you.nos, NOS_TICKS);
@@ -63,7 +63,7 @@ test("only active NOS burns the tank; empty cannot trigger again, Pulse stays se
 test("one contact plus a simultaneous pickup preserves each cue exactly once, even over repaint/restart", () => {
   const race = newRace();
   race.phase = "racing";
-  for (const kart of [race.you, race.omen]) {
+  for (const kart of [race.you, race.diluc]) {
     kart.distance = pickups[0].distance;
     kart.offset = pickups[0].lane;
   }
@@ -74,7 +74,7 @@ test("one contact plus a simultaneous pickup preserves each cue exactly once, ev
   let previous = consumeCues(race, 0, play);
   assert.deepEqual(list, ["bump", "pickup"]);
   for (let i = 0; i < 180; i++) {
-    for (const kart of [race.you, race.omen]) {
+    for (const kart of [race.you, race.diluc]) {
       kart.distance = pickups[0].distance;
       kart.offset = pickups[0].lane;
       kart.sideSpeed = kart.speed = 0;
@@ -95,7 +95,7 @@ test("Pulse contact cannot immediately double-hit; a rail impact is stamped on t
   race.phase = "racing";
   race.countdown = 0;
   race.you.charged = true;
-  race.omen.offset = race.you.offset;
+  race.diluc.offset = race.you.offset;
   advance(race, { ...controls(), pulse: true }, STEP);
   assert.equal(race.impact?.word, "BAM!");
   assert.equal(race.you.bumps, 1);

@@ -38,13 +38,13 @@ test("crystals recharge one pulse; a close rival gets pushed away and no double 
   race.phase = "racing";
   race.you.distance = pickups[0].distance;
   race.you.offset = pickups[0].lane;
-  race.omen.distance = race.you.distance + 3.5;
+  race.diluc.distance = race.you.distance + 3.5;
   advance(race, controls(), STEP);
   assert.equal(race.you.charged, true);
   advance(race, { ...controls(), pulse: true }, STEP);
   assert.equal(race.you.charged, false);
   assert.ok(race.you.boost > 0);
-  assert.ok(race.omen.stunned > 0 && race.omen.sideSpeed > 0);
+  assert.ok(race.diluc.stunned > 0 && race.diluc.sideSpeed > 0);
   assert.ok(race.cooldown[0] > 0);
   const previous = race.you.boost;
   advance(race, { ...controls(), pulse: true }, STEP);
@@ -55,13 +55,13 @@ test("bumper collisions wrap at the line and both karts stay on the track", () =
   const race = newRace();
   race.phase = "racing";
   race.you.offset = LIMIT;
-  race.omen.offset = LIMIT - 0.05;
+  race.diluc.offset = LIMIT - 0.05;
   race.you.distance = LENGTH - 0.12;
-  race.omen.distance = 0.12;
+  race.diluc.distance = 0.12;
   advance(race, controls(), STEP);
-  assert.ok(race.you.bumps === 1 && race.omen.bumps === 1);
-  assert.ok(Math.abs(race.you.offset - race.omen.offset) > 1.95);
-  assert.ok(Math.abs(race.you.offset) <= LIMIT && Math.abs(race.omen.offset) <= LIMIT);
+  assert.ok(race.you.bumps === 1 && race.diluc.bumps === 1);
+  assert.ok(Math.abs(race.you.offset - race.diluc.offset) > 1.95);
+  assert.ok(Math.abs(race.you.offset) <= LIMIT && Math.abs(race.diluc.offset) <= LIMIT);
 });
 
 test("a complete three-lap race can be won by steering and using pulses; idle loses", () => {
@@ -80,8 +80,8 @@ test("a complete three-lap race can be won by steering and using pulses; idle lo
       advance(race, keys, 1 / 60);
       assert.ok(Math.abs(race.you.offset) <= LIMIT);
     }
-    assert.equal(race.winner, play ? "you" : "omen");
-    const winner = play ? race.you : race.omen;
+    assert.equal(race.winner, play ? "you" : "diluc");
+    const winner = play ? race.you : race.diluc;
     assert.ok(winner.distance >= END);
     assert.equal(winner.checkpoint, LAPS * SECTORS);
     const finished = JSON.stringify(race);
@@ -125,8 +125,8 @@ test("a close finish is decided by crossing time rather than update order", () =
   const race = newRace();
   race.phase = "racing";
   Object.assign(race.you, { distance: END - 0.06, speed: 10 });
-  Object.assign(race.omen, { distance: END - 0.075, speed: 18 });
+  Object.assign(race.diluc, { distance: END - 0.075, speed: 18 });
   advance(race, controls(), STEP);
-  assert.ok(race.you.distance > END && race.omen.distance > END);
-  assert.equal(race.winner, "omen");
+  assert.ok(race.you.distance > END && race.diluc.distance > END);
+  assert.equal(race.winner, "diluc");
 });

@@ -353,3 +353,36 @@
   .trackNote{display:none}
 }
 @media (max-height:460px) and (orientation:landscape){.shade .panel > .results{grid-column:1 / -1}}
+
+.steerOverlay {
+  position:absolute; inset:0; z-index:1; display:grid;grid-template-columns:1fr 1fr;
+  touch-action:none;pointer-events:auto;
+}
+.race .steerRegion {
+  display:flex;border:0;border-radius:0;background:transparent;min-height:0;padding:0;
+  touch-action:none;align-items:flex-end;justify-content:flex-start;color:#f6fff5;
+}
+.race .steerRegion:last-child{justify-content:flex-end}
+.race .steerRegion:hover:not(:disabled){background:transparent}
+.race .steerRegion:active:not(:disabled){transform:none}
+.steerRegion span{display:block;margin:0 16px calc(var(--bottom) + 87px);font:600 39px/1 var(--display);opacity:.47;text-shadow:0 2px 8px #191929}
+.race[data-drift="left"] .steerRegion:first-child span,.race[data-drift="right"] .steerRegion:last-child span{opacity:1;color:var(--mint)}
+.autoActions {
+  position:absolute;z-index:2;bottom:var(--bottom);left:var(--left);right:var(--right);
+  display:flex;justify-content:space-between;align-items:center;gap:7px;
+  pointer-events:none;
+}
+.autoActions button{pointer-events:auto;touch-action:none;min-width:72px;min-height:51px}
+.autoActions button[aria-disabled="true"]{opacity:.55}
+.autoActions button:last-child{background:#ffca62;color:#251d36;min-width:99px}
+.autoActions button:nth-child(2){background:#2b2436db;color:#ffcfba}
+.driftTag{position:absolute;left:0;bottom:calc(100% + 5px);white-space:nowrap;
+  background:#17464a;color:#bbfff1;border:1px solid #80f6de67;border-radius:8px;padding:3px 7px;font-weight:900}
+.race .meter[data-drift="true"]{border-color:#80f6deb0}
+@media(max-width:400px){.race .autoActions button{min-width:65px;padding-inline:10px}}
+@media(max-height:460px){.steerRegion span{margin-bottom:calc(var(--bottom) + 62px)}.autoActions button{min-height:44px}}
+
+.race .steerRegion:focus-visible{outline:2px solid var(--mint);outline-offset:-5px}
+@media (any-pointer:coarse),(max-width:780px){
+  .driftTag{top:calc(100% + 5px);bottom:auto}
+}

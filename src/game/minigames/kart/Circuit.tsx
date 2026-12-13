@@ -141,11 +141,11 @@ function ImpactSparks({ race }: { race: Race }) {
 }
 
 type Props = {
-  race: Race; keys: Controls; reduced: boolean; onStep: () => void;
+  race: Race; keys: Controls; reduced: boolean; onStep: () => void; onInputFrame?:(delta:number)=>void;
   build?: Build; inspection?: number | null;
 };
 
-function Stage({ race, keys, reduced, onStep, build = stock, inspection = null }: Props) {
+function Stage({ race, keys, reduced, onStep, onInputFrame, build = stock, inspection = null }: Props) {
   const sky = useRef<Mesh>(null);
   const particles = useSettings((s) => s.graphics.particles);
   const follow = useMemo(() => createChaseCamera(), []);
@@ -157,6 +157,7 @@ function Stage({ race, keys, reduced, onStep, build = stock, inspection = null }
       garageCamera(camera, size.width, size.height);
       return;
     }
+    onInputFrame?.(delta);
     advance(race, keys, delta);
     if (camera instanceof PerspectiveCamera) follow(camera, race, size.width, size.height, reduced);
     if (sky.current) sky.current.position.copy(camera.position);
@@ -177,8 +178,9 @@ function Stage({ race, keys, reduced, onStep, build = stock, inspection = null }
         {particles && !reduced && <ImpactSparks race={race} />}
         <TrackPickups race={race} reduced={reduced} />
         {race.bots.map((d)=><Vehicle key={d.id} race={race} driverId={d.id} reduced={reduced}
-          build={d.id==="neon"?{model:"pop",paint:"arctic",rim:"star"}:
-            d.id==="viper"?{model:"volt",paint:"lagoon",rim:"disc"}:undefined} />)}
+          build={d.id==="diluc"?{model:"bara",paint:"lava",rim:"star"}:
+            d.id==="raiden"?{model:"volt",paint:"orchid",rim:"disc"}:
+              {model:"pop",paint:"bloom",rim:"factory"}} />)}
       </group>
       {inspection !== null && <Turntable build={build} />}
       <Vehicle race={race} reduced={reduced} build={build} inspection={inspection} />
